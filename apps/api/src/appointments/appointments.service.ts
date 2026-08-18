@@ -1,0 +1,439 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
+import { PrismaService } from '../prisma/prisma.service';
+import type { AuthUser } from '../common/types/auth-user';
+import { AppointmentStatus } from '../generated/prisma/enums';
+import { AvailabilityService, BLOCKING_STATUSES } from './availability.service';
+import { REINSTATING_STATUSES, canTransition } from './appointment-status';
+import { providerDayRange, toProviderDateKey } from './provider-time';
+import type {
+  CancelAppointmentDto,
+  ChangeStatusDto,
+  CreateAppointmentDto,
+  ListAppointmentsDto,
+  RescheduleAppointmentDto,
+  UpdateAppointmentDto,
+} from './dto/appointment.dto';
+
+const LIST_INCLUDE = {
+  patient: { select: { id: true, code: true, fullName: true, mobile: true, insuranceProvider: true } },
+  doctor: { select: { id: true, fullName: true, specialty: true } },
+  clinic: { select: { id: true, name: true } },
+  branch: { select: { id: true, name: true } },
+  visitType: { select: { id: true, name: true } },
+} as const;
+
+@Injectable()
+export class AppointmentsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly availability: AvailabilityService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(user: AuthUser, query: ListAppointmentsDto) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 25;
+    const q = query.q?.trim();
+
+    let scheduledAt: { gte?: Date; lt?: Date } | undefined;
+    if (query.date) {
+      const timeZone = await this.timezoneOf(user.providerId);
+      const { start, end } = providerDayRange(query.date, timeZone);
+      scheduledAt = { gte: start, lt: end };
+    } else if (query.from || query.to) {
+      scheduledAt = {
+        ...(query.from && { gte: new Date(query.from) }),
+        ...(query.to && { lt: new Date(query.to) }),
+      };
+    }
+
+    const where = {
+      providerId: user.providerId,
+      ...(scheduledAt && { scheduledAt }),
+      ...(query.branchId && { branchId: query.branchId }),
+      ...(query.clinicId && { clinicId: query.clinicId }),
+      ...(query.doctorId && { doctorId: query.doctorId }),
+      ...(query.visitTypeId && { visitTypeId: query.visitTypeId }),
+      ...(query.patientId && { patientId: query.patientId }),
+      ...(query.status && { status: query.status }),
+      ...(q && {
+        patient: {
+          is: {
+            OR: [
+              { fullName: { contains: q, mode: 'insensitive' as const } },
+              { mobile: { contains: q } },
+              { code: { contains: q, mode: 'insensitive' as const } },
+            ],
+          },
+        },
+      }),
+    };
+
+    // Deliberately not a $transaction: a paginated list does not need the list
+    // and its count in one snapshot, and wrapping relation includes in a
+    // transaction forces them onto a single connection (deprecated in pg 8,
+    // removed in pg 9).
+    const [items, total] = await Promise.all([
+      this.prisma.appointment.findMany({
+        where,
+        orderBy: { scheduledAt: 'asc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: LIST_INCLUDE,
+      }),
+      this.prisma.appointment.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize };
+  }
+
+  async findOne(user: AuthUser, id: string) {
+    const appointment = await this.prisma.appointment.findFirst({
+      where: { id, providerId: user.providerId },
+      include: {
+        ...LIST_INCLUDE,
+        statusHistory: { orderBy: { changedAt: 'desc' } },
+      },
+    });
+    if (!appointment) throw new NotFoundException('Appointment not found');
+    return appointment;
+  }
+
+  async create(user: AuthUser, dto: CreateAppointmentDto) {
+    const scheduledAt = new Date(dto.scheduledAt);
+    if (Number.isNaN(scheduledAt.getTime())) {
+      throw new BadRequestException('scheduledAt is not a valid date');
+    }
+
+    const { visitType, durationMin, fee } = await this.resolveBooking(user, dto);
+
+    await this.availability.assertBookable({
+      providerId: user.providerId,
+      doctorId: dto.doctorId,
+      scheduledAt,
+      durationMin,
+    });
+
+    const appointmentId = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.appointment.create({
+        data: {
+          providerId: user.providerId,
+          patientId: dto.patientId,
+          branchId: dto.branchId,
+          clinicId: dto.clinicId,
+          doctorId: dto.doctorId,
+          visitTypeId: visitType?.id ?? null,
+          scheduledAt,
+          durationMin,
+          fee,
+          status: AppointmentStatus.SCHEDULED,
+          medication: dto.medication ?? null,
+          vaccination: dto.vaccination ?? null,
+          insuranceProvider: dto.insuranceProvider ?? null,
+          insuranceExpiry: dto.insuranceExpiry ? new Date(dto.insuranceExpiry) : null,
+          notes: dto.notes ?? null,
+        },
+        select: { id: true },
+      });
+
+      await tx.appointmentStatusHistory.create({
+        data: {
+          providerId: user.providerId,
+          appointmentId: created.id,
+          fromStatus: null,
+          toStatus: AppointmentStatus.SCHEDULED,
+          changedById: user.userId,
+        },
+      });
+
+      return created.id;
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'appointment.created',
+      entityType: 'appointment',
+      entityId: appointmentId,
+      metadata: { scheduledAt: scheduledAt.toISOString(), doctorId: dto.doctorId },
+    });
+
+    return this.findOne(user, appointmentId);
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdateAppointmentDto) {
+    const existing = await this.findOne(user, id);
+    if (existing.status === AppointmentStatus.CANCELLED) {
+      throw new ConflictException('Reinstate the appointment before editing it');
+    }
+
+    if (dto.visitTypeId) await this.assertOwned(user, 'visitType', dto.visitTypeId, 'Visit type');
+
+    await this.prisma.appointment.updateMany({
+      where: { id, providerId: user.providerId },
+      data: {
+        ...(dto.visitTypeId !== undefined && { visitTypeId: dto.visitTypeId }),
+        ...(dto.fee !== undefined && { fee: dto.fee }),
+        ...(dto.medication !== undefined && { medication: dto.medication }),
+        ...(dto.vaccination !== undefined && { vaccination: dto.vaccination }),
+        ...(dto.insuranceProvider !== undefined && { insuranceProvider: dto.insuranceProvider }),
+        ...(dto.insuranceExpiry !== undefined && { insuranceExpiry: new Date(dto.insuranceExpiry) }),
+        ...(dto.notes !== undefined && { notes: dto.notes }),
+      },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'appointment.updated',
+      entityType: 'appointment',
+      entityId: id,
+      metadata: { fields: Object.keys(dto) },
+    });
+
+    return this.findOne(user, id);
+  }
+
+  async reschedule(user: AuthUser, id: string, dto: RescheduleAppointmentDto) {
+    const existing = await this.findOne(user, id);
+    if (existing.status === AppointmentStatus.DONE) {
+      throw new ConflictException('A completed appointment cannot be rescheduled');
+    }
+
+    const scheduledAt = new Date(dto.scheduledAt);
+    if (Number.isNaN(scheduledAt.getTime())) {
+      throw new BadRequestException('scheduledAt is not a valid date');
+    }
+
+    const doctorId = dto.doctorId ?? existing.doctorId;
+    const durationMin = dto.durationMin ?? existing.durationMin;
+
+    if (dto.doctorId) await this.assertOwned(user, 'doctor', dto.doctorId, 'Doctor');
+    if (dto.clinicId) await this.assertClinicInBranch(user, dto.clinicId, existing.branchId);
+
+    await this.availability.assertBookable({
+      providerId: user.providerId,
+      doctorId,
+      scheduledAt,
+      durationMin,
+      ignoreAppointmentId: id,
+    });
+
+    await this.prisma.appointment.updateMany({
+      where: { id, providerId: user.providerId },
+      data: {
+        scheduledAt,
+        doctorId,
+        durationMin,
+        ...(dto.clinicId && { clinicId: dto.clinicId }),
+      },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'appointment.rescheduled',
+      entityType: 'appointment',
+      entityId: id,
+      metadata: {
+        from: existing.scheduledAt.toISOString(),
+        to: scheduledAt.toISOString(),
+        reason: dto.reason ?? null,
+      },
+    });
+
+    return this.findOne(user, id);
+  }
+
+  async changeStatus(user: AuthUser, id: string, dto: ChangeStatusDto) {
+    const existing = await this.findOne(user, id);
+
+    if (existing.status === dto.status) return existing;
+
+    if (!canTransition(existing.status, dto.status)) {
+      throw new ConflictException(
+        `Cannot move an appointment from ${existing.status} to ${dto.status}`,
+      );
+    }
+
+    // Bringing an appointment back to life needs its slot to still be free.
+    if (REINSTATING_STATUSES.includes(dto.status)) {
+      await this.availability.assertBookable({
+        providerId: user.providerId,
+        doctorId: existing.doctorId,
+        scheduledAt: existing.scheduledAt,
+        durationMin: existing.durationMin,
+        ignoreAppointmentId: id,
+      });
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.appointment.updateMany({
+        where: { id, providerId: user.providerId },
+        data: { status: dto.status },
+      }),
+      this.prisma.appointmentStatusHistory.create({
+        data: {
+          providerId: user.providerId,
+          appointmentId: id,
+          fromStatus: existing.status,
+          toStatus: dto.status,
+          changedById: user.userId,
+          reason: dto.reason ?? null,
+        },
+      }),
+    ]);
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'appointment.status_changed',
+      entityType: 'appointment',
+      entityId: id,
+      metadata: { from: existing.status, to: dto.status, reason: dto.reason ?? null },
+    });
+
+    return this.findOne(user, id);
+  }
+
+  cancel(user: AuthUser, id: string, dto: CancelAppointmentDto) {
+    return this.changeStatus(user, id, {
+      status: AppointmentStatus.CANCELLED,
+      reason: dto.reason,
+    });
+  }
+
+  /**
+   * The dashboard's "today at a glance" figures, for one provider-local day.
+   */
+  async daySummary(user: AuthUser, date?: string, branchId?: string) {
+    const timeZone = await this.timezoneOf(user.providerId);
+    const dateKey = date ?? toProviderDateKey(new Date(), timeZone);
+    const { start, end } = providerDayRange(dateKey, timeZone);
+
+    const where = {
+      providerId: user.providerId,
+      scheduledAt: { gte: start, lt: end },
+      ...(branchId && { branchId }),
+    };
+
+    const [grouped, byDoctor, clinicCount, occupiedClinics] = await Promise.all([
+      this.prisma.appointment.groupBy({ by: ['status'], where, _count: { _all: true } }),
+      this.prisma.appointment.groupBy({ by: ['doctorId'], where, _count: { _all: true } }),
+      this.prisma.clinic.count({
+        where: { providerId: user.providerId, isActive: true, ...(branchId && { branchId }) },
+      }),
+      this.prisma.appointment.findMany({
+        where: { ...where, status: AppointmentStatus.IN_CLINIC },
+        select: { clinicId: true },
+        distinct: ['clinicId'],
+      }),
+    ]);
+
+    const countOf = (status: AppointmentStatus): number =>
+      grouped.find((row) => row.status === status)?._count._all ?? 0;
+
+    const total = grouped.reduce((sum, row) => sum + row._count._all, 0);
+    const done = countOf(AppointmentStatus.DONE);
+    const cancelled = countOf(AppointmentStatus.CANCELLED);
+
+    const doctorIds = byDoctor.map((row) => row.doctorId);
+    const doctors = await this.prisma.doctor.findMany({
+      where: { id: { in: doctorIds }, providerId: user.providerId },
+      select: { id: true, fullName: true, specialty: true },
+    });
+
+    return {
+      date: dateKey,
+      total,
+      waiting: countOf(AppointmentStatus.WAITING),
+      inClinic: countOf(AppointmentStatus.IN_CLINIC),
+      done,
+      cancelled,
+      noShow: countOf(AppointmentStatus.NO_SHOW),
+      scheduled: countOf(AppointmentStatus.SCHEDULED),
+      // There is no rooms entity in the source structure, so a free room is a
+      // clinic with nobody currently in it.
+      freeRooms: Math.max(clinicCount - occupiedClinics.length, 0),
+      totalRooms: clinicCount,
+      remaining: total - done - cancelled - countOf(AppointmentStatus.NO_SHOW),
+      doctorActivity: byDoctor
+        .map((row) => ({
+          doctor: doctors.find((d) => d.id === row.doctorId) ?? null,
+          appointments: row._count._all,
+        }))
+        .filter((row) => row.doctor !== null)
+        .sort((a, b) => b.appointments - a.appointments),
+    };
+  }
+
+  freeSlots(user: AuthUser, doctorId: string, date: string, durationMin: number) {
+    return this.availability.freeSlots(user.providerId, doctorId, date, durationMin);
+  }
+
+  // ------------------------------------------------------------- internals
+
+  /**
+   * Validates that every referenced record belongs to the caller's provider.
+   * Without this a valid-looking UUID from another tenant would be accepted by
+   * the foreign key and quietly create a cross-tenant appointment.
+   */
+  private async resolveBooking(user: AuthUser, dto: CreateAppointmentDto) {
+    await this.assertOwned(user, 'patient', dto.patientId, 'Patient');
+    await this.assertOwned(user, 'branch', dto.branchId, 'Branch');
+    await this.assertOwned(user, 'doctor', dto.doctorId, 'Doctor');
+    await this.assertClinicInBranch(user, dto.clinicId, dto.branchId);
+
+    let visitType = null;
+    if (dto.visitTypeId) {
+      visitType = await this.prisma.visitType.findFirst({
+        where: { id: dto.visitTypeId, providerId: user.providerId },
+      });
+      if (!visitType) throw new NotFoundException('Visit type not found');
+    }
+
+    const durationMin = dto.durationMin ?? visitType?.durationMin ?? 30;
+    const fee = dto.fee ?? visitType?.defaultFee ?? null;
+
+    return { visitType, durationMin, fee };
+  }
+
+  private async assertOwned(
+    user: AuthUser,
+    model: 'patient' | 'branch' | 'doctor' | 'visitType',
+    id: string,
+    label: string,
+  ): Promise<void> {
+    const delegate = this.prisma[model] as {
+      findFirst(args: unknown): Promise<{ id: string } | null>;
+    };
+    const found = await delegate.findFirst({
+      where: { id, providerId: user.providerId },
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException(`${label} not found`);
+  }
+
+  private async assertClinicInBranch(
+    user: AuthUser,
+    clinicId: string,
+    branchId: string,
+  ): Promise<void> {
+    const clinic = await this.prisma.clinic.findFirst({
+      where: { id: clinicId, providerId: user.providerId, branchId },
+      select: { id: true },
+    });
+    if (!clinic) throw new NotFoundException('Clinic not found in this branch');
+  }
+
+  private async timezoneOf(providerId: string): Promise<string> {
+    const provider = await this.prisma.provider.findUniqueOrThrow({
+      where: { id: providerId },
+      select: { timezone: true },
+    });
+    return provider.timezone;
+  }
+}
+
+export { BLOCKING_STATUSES };

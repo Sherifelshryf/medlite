@@ -32,7 +32,9 @@ export class PatientsService {
         : {}),
     };
 
-    const [items, total] = await this.prisma.$transaction([
+    // See AppointmentsService.list: relation includes inside a transaction
+    // serialise onto one connection, and a paginated count does not need it.
+    const [items, total] = await Promise.all([
       this.prisma.patient.findMany({
         where,
         orderBy: { createdAt: 'desc' },

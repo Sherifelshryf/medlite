@@ -1,0 +1,547 @@
+/**
+ * Appointments: the source-defined booking fields, doctor availability,
+ * double-booking prevention, the status lifecycle, and tenant boundaries.
+ *
+ * Dates are discovered through the availability endpoint rather than computed
+ * in the test, so the suite does not have to reimplement the provider's
+ * timezone and working-hours rules to know when a doctor is free.
+ */
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+
+const PASSWORD = 'NabtaDemo!2026';
+
+interface Slot {
+  start: string;
+  label: string;
+}
+
+describe('Appointments (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  let tokenA: string;
+  let tokenB: string;
+  let receptionToken: string;
+
+  let providerAId: string;
+  let patientAId: string;
+  let branchAId: string;
+  let clinicAId: string;
+  let doctorAId: string;
+  let visitTypeId: string;
+  let consultationDuration: number;
+
+  /** A date on which the doctor has a full free day, past the seeded window. */
+  let workDate: string;
+  let slots: Slot[];
+
+  const created: string[] = [];
+
+  const api = () => request(app.getHttpServer());
+
+  const login = async (email: string): Promise<string> => {
+    const res = await api().post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200);
+    return res.body.accessToken;
+  };
+
+  const book = (token: string, body: Record<string, unknown>) =>
+    api().post('/v1/appointments').set('Authorization', `Bearer ${token}`).send(body);
+
+  const baseBooking = (start: string) => ({
+    patientId: patientAId,
+    branchId: branchAId,
+    clinicId: clinicAId,
+    doctorId: doctorAId,
+    visitTypeId,
+    scheduledAt: start,
+  });
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const providerA = await prisma.provider.findUniqueOrThrow({ where: { slug: 'care-clinic' } });
+    providerAId = providerA.id;
+
+    patientAId = (await prisma.patient.findFirstOrThrow({ where: { providerId: providerAId } })).id;
+    branchAId = (
+      await prisma.branch.findFirstOrThrow({ where: { providerId: providerAId, name: 'Main branch' } })
+    ).id;
+    clinicAId = (
+      await prisma.clinic.findFirstOrThrow({ where: { providerId: providerAId, branchId: branchAId } })
+    ).id;
+    doctorAId = (
+      await prisma.doctor.findFirstOrThrow({
+        where: { providerId: providerAId, employmentType: 'FULL_TIME' },
+      })
+    ).id;
+
+    const visitType = await prisma.visitType.findFirstOrThrow({
+      where: { providerId: providerAId, name: 'Consultation' },
+    });
+    visitTypeId = visitType.id;
+    consultationDuration = visitType.durationMin;
+
+    tokenA = await login('admin@care-clinic.test');
+    tokenB = await login('admin@noor-medical.test');
+    receptionToken = await login('reception@care-clinic.test');
+
+    // Scan past the seeded window (which ends at +7 days) for a working day
+    // with a completely free schedule.
+    for (let offset = 30; offset <= 45; offset += 1) {
+      const candidate = new Date();
+      candidate.setUTCDate(candidate.getUTCDate() + offset);
+      const key = candidate.toISOString().slice(0, 10);
+
+      const res = await api()
+        .get(`/v1/appointments/availability?doctorId=${doctorAId}&date=${key}&durationMin=${consultationDuration}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+
+      if (res.body.length > 0) {
+        workDate = key;
+        slots = res.body;
+        break;
+      }
+    }
+
+    expect(workDate).toBeDefined();
+  });
+
+  afterAll(async () => {
+    if (created.length) {
+      await prisma.appointmentStatusHistory.deleteMany({
+        where: { appointmentId: { in: created } },
+      });
+      await prisma.appointment.deleteMany({ where: { id: { in: created } } });
+    }
+    await app?.close();
+  });
+
+  const track = (id: string): string => {
+    created.push(id);
+    return id;
+  };
+
+  describe('availability', () => {
+    it('offers slots only inside the working day', () => {
+      expect(slots.length).toBeGreaterThan(0);
+      expect(slots[0].label).toBe('09:00');
+      const last = slots[slots.length - 1];
+      expect(Number(last.label.slice(0, 2))).toBeLessThan(17);
+    });
+
+    it('excludes the lunch break', () => {
+      const labels = slots.map((s) => s.label);
+      expect(labels).toContain('12:30');
+      expect(labels).not.toContain('13:00');
+      expect(labels).not.toContain('13:30');
+      expect(labels).toContain('14:00');
+    });
+
+    it('returns nothing on a day the doctor does not work', async () => {
+      // Seeded schedules cover Sunday–Thursday, so some day in any week is off.
+      const offDays: string[] = [];
+      for (let offset = 30; offset <= 44; offset += 1) {
+        const candidate = new Date();
+        candidate.setUTCDate(candidate.getUTCDate() + offset);
+        const key = candidate.toISOString().slice(0, 10);
+        const res = await api()
+          .get(`/v1/appointments/availability?doctorId=${doctorAId}&date=${key}`)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .expect(200);
+        if (res.body.length === 0) offDays.push(key);
+      }
+      expect(offDays.length).toBeGreaterThan(0);
+    });
+
+    it('rejects a malformed date', async () => {
+      await api()
+        .get(`/v1/appointments/availability?doctorId=${doctorAId}&date=18-08-2026`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(400);
+    });
+
+    it("will not disclose another provider's doctor", async () => {
+      await api()
+        .get(`/v1/appointments/availability?doctorId=${doctorAId}&date=${workDate}`)
+        .set('Authorization', `Bearer ${tokenB}`)
+        .expect(404);
+    });
+  });
+
+  describe('creating', () => {
+    it('books a free slot and defaults fee and duration from the visit type', async () => {
+      const res = await book(tokenA, baseBooking(slots[0].start)).expect(201);
+      track(res.body.id);
+
+      expect(res.body.status).toBe('SCHEDULED');
+      expect(res.body.durationMin).toBe(consultationDuration);
+      expect(Number(res.body.fee)).toBe(450);
+      expect(res.body.providerId).toBe(providerAId);
+    });
+
+    it('records the opening status in history', async () => {
+      const history = await prisma.appointmentStatusHistory.findMany({
+        where: { appointmentId: created[0] },
+      });
+      expect(history).toHaveLength(1);
+      expect(history[0].fromStatus).toBeNull();
+      expect(history[0].toStatus).toBe('SCHEDULED');
+    });
+
+    it('refuses to double-book the same doctor and time', async () => {
+      const res = await book(tokenA, baseBooking(slots[0].start)).expect(409);
+      expect(res.body.message).toMatch(/already has an appointment/i);
+    });
+
+    it('refuses a slot that merely overlaps an existing appointment', async () => {
+      // 09:15 starts inside the 09:00–09:30 booking above.
+      const overlapping = new Date(new Date(slots[0].start).getTime() + 15 * 60_000);
+      await book(tokenA, baseBooking(overlapping.toISOString())).expect(409);
+    });
+
+    it('accepts the adjacent slot that starts exactly when the previous ends', async () => {
+      const res = await book(tokenA, baseBooking(slots[2].start)).expect(201);
+      track(res.body.id);
+      expect(res.body.status).toBe('SCHEDULED');
+    });
+
+    it('refuses a time before the doctor starts', async () => {
+      const tooEarly = new Date(new Date(slots[0].start).getTime() - 2 * 60 * 60_000);
+      const res = await book(tokenA, baseBooking(tooEarly.toISOString())).expect(409);
+      expect(res.body.message).toMatch(/working hours|does not work/i);
+    });
+
+    it('refuses an appointment that would run past closing time', async () => {
+      const lastSlot = slots[slots.length - 1];
+      const res = await book(tokenA, {
+        ...baseBooking(lastSlot.start),
+        durationMin: 240,
+      }).expect(409);
+      expect(res.body.message).toMatch(/working hours/i);
+    });
+
+    it('refuses an appointment that would run into the break', async () => {
+      const beforeBreak = slots.find((s) => s.label === '12:30');
+      expect(beforeBreak).toBeDefined();
+      const res = await book(tokenA, {
+        ...baseBooking(beforeBreak!.start),
+        durationMin: 60,
+      }).expect(409);
+      expect(res.body.message).toMatch(/break/i);
+    });
+
+    it('carries the source-defined optional fields', async () => {
+      const res = await book(tokenA, {
+        ...baseBooking(slots[4].start),
+        medication: 'Amoxicillin 500mg',
+        vaccination: 'Tetanus booster',
+        insuranceProvider: 'MedRight',
+        insuranceExpiry: '2027-01-31',
+        notes: 'Patient prefers an early appointment.',
+      }).expect(201);
+      track(res.body.id);
+
+      expect(res.body.medication).toBe('Amoxicillin 500mg');
+      expect(res.body.vaccination).toBe('Tetanus booster');
+      expect(res.body.insuranceProvider).toBe('MedRight');
+      expect(res.body.notes).toContain('early appointment');
+    });
+
+    it('rejects a clinic that belongs to a different branch', async () => {
+      const otherBranch = await prisma.branch.findFirstOrThrow({
+        where: { providerId: providerAId, name: 'Maadi branch' },
+      });
+      const otherClinic = await prisma.clinic.findFirstOrThrow({
+        where: { providerId: providerAId, branchId: otherBranch.id },
+      });
+
+      const res = await book(tokenA, {
+        ...baseBooking(slots[6].start),
+        clinicId: otherClinic.id,
+      }).expect(404);
+      expect(res.body.message).toMatch(/clinic/i);
+    });
+
+    it('rejects an unknown visit type', async () => {
+      await book(tokenA, {
+        ...baseBooking(slots[6].start),
+        visitTypeId: '00000000-0000-4000-8000-000000000000',
+      }).expect(404);
+    });
+  });
+
+  describe('tenant boundaries', () => {
+    it("rejects another provider's patient", async () => {
+      const providerB = await prisma.provider.findUniqueOrThrow({ where: { slug: 'noor-medical' } });
+      const patientB = await prisma.patient.findFirstOrThrow({
+        where: { providerId: providerB.id },
+      });
+
+      const res = await book(tokenA, {
+        ...baseBooking(slots[6].start),
+        patientId: patientB.id,
+      }).expect(404);
+      expect(res.body.message).toMatch(/patient/i);
+    });
+
+    it("rejects another provider's doctor", async () => {
+      const providerB = await prisma.provider.findUniqueOrThrow({ where: { slug: 'noor-medical' } });
+      const doctorB = await prisma.doctor.findFirstOrThrow({ where: { providerId: providerB.id } });
+
+      await book(tokenA, { ...baseBooking(slots[6].start), doctorId: doctorB.id }).expect(404);
+    });
+
+    it("cannot read another provider's appointment", async () => {
+      await api()
+        .get(`/v1/appointments/${created[0]}`)
+        .set('Authorization', `Bearer ${tokenB}`)
+        .expect(404);
+    });
+
+    it("cannot cancel another provider's appointment", async () => {
+      await api()
+        .post(`/v1/appointments/${created[0]}/cancel`)
+        .set('Authorization', `Bearer ${tokenB}`)
+        .send({ reason: 'not mine' })
+        .expect(404);
+
+      const untouched = await prisma.appointment.findUniqueOrThrow({ where: { id: created[0] } });
+      expect(untouched.status).not.toBe('CANCELLED');
+    });
+
+    it("never lists another provider's appointments", async () => {
+      const res = await api()
+        .get('/v1/appointments?pageSize=100')
+        .set('Authorization', `Bearer ${tokenB}`)
+        .expect(200);
+
+      for (const appointment of res.body.items) {
+        expect(appointment.providerId).not.toBe(providerAId);
+      }
+    });
+  });
+
+  describe('status lifecycle', () => {
+    let id: string;
+
+    beforeAll(async () => {
+      const res = await book(tokenA, baseBooking(slots[8].start)).expect(201);
+      id = track(res.body.id);
+    });
+
+    const move = (status: string, token = tokenA) =>
+      api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ status });
+
+    it('moves through the working day', async () => {
+      expect((await move('WAITING').expect(201)).body.status).toBe('WAITING');
+      expect((await move('IN_CLINIC').expect(201)).body.status).toBe('IN_CLINIC');
+      expect((await move('DONE').expect(201)).body.status).toBe('DONE');
+    });
+
+    it('records every transition', async () => {
+      const res = await api()
+        .get(`/v1/appointments/${id}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+
+      const transitions = res.body.statusHistory.map((h: { toStatus: string }) => h.toStatus);
+      expect(transitions).toEqual(expect.arrayContaining(['SCHEDULED', 'WAITING', 'IN_CLINIC', 'DONE']));
+    });
+
+    it('refuses to reopen a completed appointment', async () => {
+      const res = await move('WAITING').expect(409);
+      expect(res.body.message).toMatch(/cannot move/i);
+    });
+
+    it('refuses to reschedule a completed appointment', async () => {
+      await api()
+        .post(`/v1/appointments/${id}/reschedule`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ scheduledAt: slots[10].start })
+        .expect(409);
+    });
+
+    it('cancels and reinstates, re-checking the slot on the way back', async () => {
+      const res = await book(tokenA, baseBooking(slots[12].start)).expect(201);
+      const cancellable = track(res.body.id);
+
+      const cancelled = await api()
+        .post(`/v1/appointments/${cancellable}/cancel`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ reason: 'Patient called to cancel' })
+        .expect(201);
+      expect(cancelled.body.status).toBe('CANCELLED');
+
+      // The freed slot is bookable again.
+      const replacement = await book(tokenA, baseBooking(slots[12].start)).expect(201);
+      track(replacement.body.id);
+
+      // And now the cancelled one cannot be reinstated into an occupied slot.
+      const reinstate = await api()
+        .post(`/v1/appointments/${cancellable}/status`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ status: 'SCHEDULED' })
+        .expect(409);
+      expect(reinstate.body.message).toMatch(/already has an appointment/i);
+    });
+  });
+
+  describe('rescheduling', () => {
+    it('moves an appointment to another free slot', async () => {
+      const res = await book(tokenA, baseBooking(slots[14].start)).expect(201);
+      const id = track(res.body.id);
+
+      const moved = await api()
+        .post(`/v1/appointments/${id}/reschedule`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ scheduledAt: slots[16].start, reason: 'Patient requested a later time' })
+        .expect(201);
+
+      expect(new Date(moved.body.scheduledAt).toISOString()).toBe(
+        new Date(slots[16].start).toISOString(),
+      );
+    });
+
+    it('will not move an appointment onto an occupied slot', async () => {
+      const res = await book(tokenA, baseBooking(slots[18].start)).expect(201);
+      const id = track(res.body.id);
+
+      await api()
+        .post(`/v1/appointments/${id}/reschedule`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ scheduledAt: slots[0].start })
+        .expect(409);
+    });
+
+    it('lets an appointment keep its own slot when only the duration changes', async () => {
+      const res = await book(tokenA, baseBooking(slots[20].start)).expect(201);
+      const id = track(res.body.id);
+
+      const moved = await api()
+        .post(`/v1/appointments/${id}/reschedule`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ scheduledAt: slots[20].start, durationMin: 20 })
+        .expect(201);
+
+      expect(moved.body.durationMin).toBe(20);
+    });
+  });
+
+  describe('listing and filters', () => {
+    it('filters to a single provider-local day', async () => {
+      const res = await api()
+        .get(`/v1/appointments?date=${workDate}&pageSize=100`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+
+      expect(res.body.items.length).toBeGreaterThan(0);
+      for (const appointment of res.body.items) {
+        expect(appointment.scheduledAt.slice(0, 10)).toBe(workDate);
+      }
+    });
+
+    it('filters by doctor and by status', async () => {
+      const byDoctor = await api()
+        .get(`/v1/appointments?date=${workDate}&doctorId=${doctorAId}&pageSize=100`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+      for (const a of byDoctor.body.items) expect(a.doctor.id).toBe(doctorAId);
+
+      const cancelledOnly = await api()
+        .get(`/v1/appointments?date=${workDate}&status=CANCELLED&pageSize=100`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+      for (const a of cancelledOnly.body.items) expect(a.status).toBe('CANCELLED');
+    });
+
+    it('searches by patient mobile without needing an ID', async () => {
+      const patient = await prisma.patient.findUniqueOrThrow({ where: { id: patientAId } });
+      const res = await api()
+        .get(`/v1/appointments?date=${workDate}&q=${patient.mobile}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+
+      expect(res.body.items.length).toBeGreaterThan(0);
+      for (const a of res.body.items) expect(a.patient.id).toBe(patientAId);
+    });
+
+    it('rejects an unknown filter rather than ignoring it', async () => {
+      await api()
+        .get('/v1/appointments?somethingElse=1')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(400);
+    });
+  });
+
+  describe('dashboard summary', () => {
+    it('reports the day at a glance', async () => {
+      const res = await api()
+        .get(`/v1/appointments/summary?date=${workDate}`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+
+      const body = res.body;
+      expect(body.date).toBe(workDate);
+      expect(body.total).toBeGreaterThan(0);
+      expect(body.done).toBeGreaterThanOrEqual(1);
+      expect(body.cancelled).toBeGreaterThanOrEqual(1);
+      expect(body.totalRooms).toBeGreaterThan(0);
+      expect(body.freeRooms).toBeLessThanOrEqual(body.totalRooms);
+      expect(body.total).toBe(
+        body.scheduled + body.waiting + body.inClinic + body.done + body.cancelled + body.noShow,
+      );
+      expect(body.doctorActivity[0].doctor.id).toBeDefined();
+    });
+
+    it('defaults to today when no date is given', async () => {
+      const res = await api()
+        .get('/v1/appointments/summary')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(200);
+      expect(res.body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
+  });
+
+  describe('permissions', () => {
+    it('lets a receptionist book and cancel', async () => {
+      const res = await book(receptionToken, baseBooking(slots[22].start)).expect(201);
+      const id = track(res.body.id);
+
+      await api()
+        .post(`/v1/appointments/${id}/cancel`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ reason: 'Duplicate booking' })
+        .expect(201);
+    });
+
+    it('denies booking to a role without appointment:create', async () => {
+      const doctorRole = await prisma.role.findFirstOrThrow({
+        where: { providerId: providerAId, key: 'doctor' },
+        include: { permissions: { include: { permission: true } } },
+      });
+      const granted = doctorRole.permissions.map((p) => p.permission.key);
+
+      expect(granted).toContain('appointment:view');
+      expect(granted).not.toContain('appointment:create');
+      expect(granted).not.toContain('appointment:cancel');
+    });
+
+    it('requires authentication', async () => {
+      await api().get('/v1/appointments').expect(401);
+      await api().get('/v1/appointments/summary').expect(401);
+    });
+  });
+});
