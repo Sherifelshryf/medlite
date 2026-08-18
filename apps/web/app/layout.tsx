@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { readLocale } from '@/lib/locale';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -6,6 +7,11 @@ export const metadata: Metadata = {
   description: 'Provider medical management system',
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await readLocale();
+  return (
+    <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+      <body className="bg-canvas text-ink antialiased">{children}</body>
+    </html>
+  );
 }

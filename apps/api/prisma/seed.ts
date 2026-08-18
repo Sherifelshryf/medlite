@@ -8,6 +8,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { ALL_PERMISSIONS, PERMISSIONS, SYSTEM_ROLES } from '../src/common/permissions.catalogue';
+import { providerDayRange, toProviderDateKey } from '../src/appointments/provider-time';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -25,11 +26,19 @@ const MODULE_KEYS = [
 
 const DEMO_PASSWORD = 'NabtaDemo!2026';
 
+/**
+ * Provider-local start times used for demo bookings: inside the seeded
+ * 09:00-17:00 working day and clear of the 13:00-14:00 break, so the demo data
+ * obeys the same rules the API enforces on real bookings.
+ */
+const BOOKABLE_MINUTES = [9 * 60, 10 * 60 + 30, 11 * 60, 12 * 60 + 30, 14 * 60, 15 * 60, 16 * 60];
+
 interface ProviderSpec {
   slug: string;
   name: string;
   nameAr: string;
   currency: string;
+  timezone: string;
   branches: { name: string; clinics: string[] }[];
   doctors: { name: string; specialty: string; clinic: string; employment: 'FULL_TIME' | 'PART_TIME' }[];
   visitTypes: { name: string; fee: number; duration: number }[];
@@ -45,6 +54,7 @@ const SPECS: ProviderSpec[] = [
     name: 'Care Clinic',
     nameAr: 'عيادة كير',
     currency: 'EGP',
+    timezone: 'Africa/Cairo',
     branches: [
       { name: 'Main branch', clinics: ['Dermatology', 'General practice', 'Pediatrics'] },
       { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
@@ -99,6 +109,7 @@ const SPECS: ProviderSpec[] = [
     name: 'Noor Medical Center',
     nameAr: 'مركز نور الطبي',
     currency: 'AED',
+    timezone: 'Asia/Dubai',
     branches: [{ name: 'Jumeirah branch', clinics: ['Dentistry', 'Orthopedics'] }],
     doctors: [
       { name: 'Dr. Layla Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME' },
@@ -147,8 +158,19 @@ async function seedPermissions(): Promise<void> {
 async function seedProvider(spec: ProviderSpec): Promise<void> {
   const provider = await prisma.provider.upsert({
     where: { slug: spec.slug },
-    update: { name: spec.name, nameAr: spec.nameAr, currency: spec.currency },
-    create: { slug: spec.slug, name: spec.name, nameAr: spec.nameAr, currency: spec.currency },
+    update: {
+      name: spec.name,
+      nameAr: spec.nameAr,
+      currency: spec.currency,
+      timezone: spec.timezone,
+    },
+    create: {
+      slug: spec.slug,
+      name: spec.name,
+      nameAr: spec.nameAr,
+      currency: spec.currency,
+      timezone: spec.timezone,
+    },
   });
 
   for (const [index, key] of MODULE_KEYS.entries()) {
@@ -375,12 +397,23 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   await prisma.appointment.deleteMany({ where: { providerId: provider.id } });
 
   const statuses = ['DONE', 'DONE', 'IN_CLINIC', 'WAITING', 'SCHEDULED', 'CANCELLED'] as const;
+  const timeZone = provider.timezone;
+
   for (let dayOffset = -60; dayOffset <= 7; dayOffset += 1) {
     const perDay = dayOffset === 0 ? spec.patients.length : (Math.abs(dayOffset) % 3) + 1;
+
+    // Build the instant from the provider's own calendar day, so a seeded
+    // 09:00 really is 09:00 for that clinic and lands inside working hours.
+    const dayCursor = new Date();
+    dayCursor.setUTCDate(dayCursor.getUTCDate() + dayOffset);
+    const { start: localMidnight } = providerDayRange(
+      toProviderDateKey(dayCursor, timeZone),
+      timeZone,
+    );
+
     for (let n = 0; n < perDay; n += 1) {
-      const scheduledAt = new Date();
-      scheduledAt.setDate(scheduledAt.getDate() + dayOffset);
-      scheduledAt.setHours(9 + (n % 7), (n % 2) * 30, 0, 0);
+      const minutes = BOOKABLE_MINUTES[n % BOOKABLE_MINUTES.length];
+      const scheduledAt = new Date(localMidnight.getTime() + minutes * 60_000);
 
       const visitTypeId = visitTypeIds[n % visitTypeIds.length];
       const visitType = await prisma.visitType.findUniqueOrThrow({ where: { id: visitTypeId } });

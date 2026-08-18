@@ -1,1 +1,38 @@
-:root{color:#1b2928;background:#f6f9f8;font-family:Arial,sans-serif}*{box-sizing:border-box}body{margin:0}.shell{min-height:100vh;max-width:1100px;margin:auto;padding:11vh 32px;display:grid;grid-template-columns:1.25fr .75fr;gap:64px;align-items:center}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.12em;color:#168d78}h1{font-size:clamp(44px,6vw,76px);letter-spacing:-.07em;margin:14px 0}.copy{max-width:590px;font-size:18px;line-height:1.6;color:#647271}.actions{display:flex;gap:12px;margin-top:29px}.actions>*{border-radius:8px;padding:12px 17px;border:1px solid #dce6e4;background:#fff;color:#196f61;font-weight:700;text-decoration:none}.actions button{background:#168d78;color:#fff;border-color:#168d78}aside{background:#fff;border:1px solid #e2ebea;border-radius:14px;padding:17px}.module{display:flex;gap:10px;align-items:center;padding:14px 0;border-bottom:1px solid #edf1f0;font-size:14px;font-weight:700}.module:last-child{border:0}.module span{color:#92a09f;font-size:11px}.module b{margin-left:auto;border-radius:12px;background:#edf7f5;color:#168d78;font-size:10px;padding:4px 7px}.roadmap{grid-column:1/-1;border-top:1px solid #dce5e4;padding-top:25px}.roadmap h2{font-size:23px;margin:7px 0}.roadmap p:last-child{color:#6a7777}@media(max-width:700px){.shell{display:block;padding:50px 22px}.shell aside{margin-top:38px}}
+@import 'tailwindcss';
+
+/*
+ * A calm clinical palette: one teal accent for actions, neutral greys for
+ * structure, and status colours reserved strictly for appointment states so a
+ * badge always means the same thing.
+ */
+@theme {
+  --color-ink: #16211f;
+  --color-muted: #6b7a78;
+  --color-line: #e3eae8;
+  --color-canvas: #f6f9f8;
+  --color-surface: #ffffff;
+
+  --color-brand: #147d69;
+  --color-brand-dark: #0f6152;
+  --color-brand-soft: #e9f4f1;
+
+  --color-status-scheduled: #4b6bb7;
+  --color-status-waiting: #b8801f;
+  --color-status-clinic: #7a4bb7;
+  --color-status-done: #15806a;
+  --color-status-cancelled: #b1483f;
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+  }
+  body {
+    color: var(--color-ink);
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  /* Arabic renders with the same structure, mirrored. */
+  [dir='rtl'] body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+  }
+}
