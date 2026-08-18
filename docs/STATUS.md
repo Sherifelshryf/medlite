@@ -23,8 +23,9 @@ remaining requirement depends on them.
 | Rate limiting | Login, refresh, and password reset, per IP, env-configurable. |
 | Audit logging | Service in place; wired into auth and patients. |
 | Seed data | Two independent providers, 8 patients, 5 doctors, 276 appointments spanning 60 days back and 7 forward. |
-| Tests | 26 e2e tests passing (auth + cross-tenant isolation). |
+| Tests | 64 e2e tests passing (auth, cross-tenant isolation, appointments). |
 | Patients API | Search, duplicate detection, read, create, update — the reference implementation for the remaining modules. |
+| Appointments API | Booking with the source-defined fields, doctor availability, double-booking prevention, status lifecycle with history, reschedule/cancel/reinstate, filtered reservations list, and the dashboard day summary. |
 
 ## Not done
 
@@ -32,10 +33,10 @@ Frontend: `apps/web` is still the placeholder landing page. Every screen —
 login, dashboard, reservations, packages, patients, doctors, reports,
 inventory — remains to be built.
 
-Backend modules still to write, each following the patients pattern:
-appointments (including doctor-availability and double-booking checks),
-doctors + schedules, packages + usage, inventory + stock ledger, reports,
-provider settings, and user management.
+Backend modules still to write, each following the patients/appointments
+pattern: doctors + schedules (the schedule data exists and is enforced, but
+there is no API to edit it yet), packages + usage, inventory + stock ledger,
+reports, provider settings, and user management.
 
 Operations: backups, restore rehearsal, monitoring, and API TLS.
 
@@ -65,4 +66,7 @@ API calls. It has been left running deliberately; nothing depends on it.
 | 404 rather than 403 for other tenants' records | A 403 confirms the record exists, which is itself a leak. |
 | Schedule times stored as minutes from midnight | Keeps overlap and double-booking checks integer arithmetic, with no timezone ambiguity inside a provider. |
 | Inventory archived, never deleted | Usage history must keep pointing at a real row. |
+| Free rooms derived from clinics, not a rooms table | The dashboard needs the figure but the source structure defines no rooms entity; a free room is a clinic with nobody currently in it. |
+| Reschedule is its own endpoint, not part of update | Moving an appointment must re-run availability checks; a general field update must not. |
+| Paginated lists are not wrapped in a transaction | Prisma resolves relation includes in parallel on the transaction's single connection, which pg 9 removes. A list and its count do not need one snapshot. |
 | Permissions global, roles per-provider | The vocabulary is universal; only the assignment differs per tenant. |
