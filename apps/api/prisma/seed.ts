@@ -1,0 +1,432 @@
+/**
+ * Seeds two independent demo providers. The two tenants deliberately share
+ * nothing — different branches, doctors, patients, packages, and inventory —
+ * so the isolation tests have something real to prove.
+ */
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
+import * as argon2 from 'argon2';
+import { PrismaClient } from '../src/generated/prisma/client';
+import { ALL_PERMISSIONS, PERMISSIONS, SYSTEM_ROLES } from '../src/common/permissions.catalogue';
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
+
+const MODULE_KEYS = [
+  'dashboard',
+  'reservations',
+  'packages',
+  'patients',
+  'doctors',
+  'reports',
+  'inventory',
+];
+
+const DEMO_PASSWORD = 'NabtaDemo!2026';
+
+interface ProviderSpec {
+  slug: string;
+  name: string;
+  nameAr: string;
+  currency: string;
+  branches: { name: string; clinics: string[] }[];
+  doctors: { name: string; specialty: string; clinic: string; employment: 'FULL_TIME' | 'PART_TIME' }[];
+  visitTypes: { name: string; fee: number; duration: number }[];
+  services: { name: string; fee: number }[];
+  patients: { name: string; mobile: string; age: number; insurance?: string }[];
+  inventory: { category: string; items: { name: string; unit: string; qty: number }[] }[];
+  packages: { name: string; price: number; validityDays: number; items: { service: string; qty: number }[] }[];
+}
+
+const SPECS: ProviderSpec[] = [
+  {
+    slug: 'care-clinic',
+    name: 'Care Clinic',
+    nameAr: 'عيادة كير',
+    currency: 'EGP',
+    branches: [
+      { name: 'Main branch', clinics: ['Dermatology', 'General practice', 'Pediatrics'] },
+      { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
+    ],
+    doctors: [
+      { name: 'Dr. Ahmed Saleh', specialty: 'Dermatology', clinic: 'Dermatology', employment: 'FULL_TIME' },
+      { name: 'Dr. Sara Nabil', specialty: 'General practice', clinic: 'General practice', employment: 'FULL_TIME' },
+      { name: 'Dr. Mona Mostafa', specialty: 'Pediatrics', clinic: 'Pediatrics', employment: 'PART_TIME' },
+    ],
+    visitTypes: [
+      { name: 'Consultation', fee: 450, duration: 30 },
+      { name: 'Follow-up', fee: 250, duration: 20 },
+      { name: 'New visit', fee: 600, duration: 45 },
+      { name: 'Vaccination', fee: 300, duration: 15 },
+    ],
+    services: [
+      { name: 'Skin assessment', fee: 400 },
+      { name: 'Laser session', fee: 1200 },
+      { name: 'General checkup', fee: 350 },
+    ],
+    patients: [
+      { name: 'Mariam Hassan', mobile: '01012458821', age: 34, insurance: 'MedRight' },
+      { name: 'Omar Khaled', mobile: '01075549012', age: 42 },
+      { name: 'Nour Adel', mobile: '01234567789', age: 27, insurance: 'Care Plus' },
+      { name: 'Youssef Samir', mobile: '01108112223', age: 8, insurance: 'MedRight' },
+      { name: 'Salma Magdy', mobile: '01099887766', age: 31 },
+    ],
+    inventory: [
+      {
+        category: 'Consumables',
+        items: [
+          { name: 'Disposable gloves', unit: 'box', qty: 45 },
+          { name: 'Alcohol swabs', unit: 'pack', qty: 120 },
+        ],
+      },
+      {
+        category: 'Vaccines',
+        items: [{ name: 'MMR vaccine', unit: 'vial', qty: 18 }],
+      },
+    ],
+    packages: [
+      {
+        name: 'Glow recovery plan',
+        price: 4500,
+        validityDays: 180,
+        items: [{ service: 'Laser session', qty: 6 }, { service: 'Skin assessment', qty: 2 }],
+      },
+    ],
+  },
+  {
+    slug: 'noor-medical',
+    name: 'Noor Medical Center',
+    nameAr: 'مركز نور الطبي',
+    currency: 'AED',
+    branches: [{ name: 'Jumeirah branch', clinics: ['Dentistry', 'Orthopedics'] }],
+    doctors: [
+      { name: 'Dr. Layla Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME' },
+      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME' },
+    ],
+    visitTypes: [
+      { name: 'Consultation', fee: 250, duration: 30 },
+      { name: 'Follow-up', fee: 150, duration: 20 },
+    ],
+    services: [
+      { name: 'Dental cleaning', fee: 300 },
+      { name: 'Physiotherapy session', fee: 220 },
+    ],
+    patients: [
+      { name: 'Hind Al Marzouqi', mobile: '0501234567', age: 45, insurance: 'Daman' },
+      { name: 'Rashid Al Blooshi', mobile: '0559876543', age: 52 },
+      { name: 'Aisha Kamal', mobile: '0526677889', age: 29, insurance: 'Daman' },
+    ],
+    inventory: [
+      {
+        category: 'Dental supplies',
+        items: [{ name: 'Fluoride gel', unit: 'tube', qty: 30 }],
+      },
+    ],
+    packages: [
+      {
+        name: 'Dental care plan',
+        price: 1800,
+        validityDays: 365,
+        items: [{ service: 'Dental cleaning', qty: 4 }],
+      },
+    ],
+  },
+];
+
+async function seedPermissions(): Promise<void> {
+  for (const key of ALL_PERMISSIONS) {
+    await prisma.permission.upsert({
+      where: { key },
+      update: { description: PERMISSIONS[key] },
+      create: { key, description: PERMISSIONS[key] },
+    });
+  }
+}
+
+async function seedProvider(spec: ProviderSpec): Promise<void> {
+  const provider = await prisma.provider.upsert({
+    where: { slug: spec.slug },
+    update: { name: spec.name, nameAr: spec.nameAr, currency: spec.currency },
+    create: { slug: spec.slug, name: spec.name, nameAr: spec.nameAr, currency: spec.currency },
+  });
+
+  for (const [index, key] of MODULE_KEYS.entries()) {
+    await prisma.providerModule.upsert({
+      where: { providerId_key: { providerId: provider.id, key } },
+      update: { sortOrder: index },
+      create: { providerId: provider.id, key, sortOrder: index },
+    });
+  }
+
+  const permissions = await prisma.permission.findMany();
+  const permissionByKey = new Map(permissions.map((p) => [p.key, p.id]));
+
+  const roleIds: Record<string, string> = {};
+  for (const [key, definition] of Object.entries(SYSTEM_ROLES)) {
+    const role = await prisma.role.upsert({
+      where: { providerId_key: { providerId: provider.id, key } },
+      update: { name: definition.name, nameAr: definition.nameAr },
+      create: {
+        providerId: provider.id,
+        key,
+        name: definition.name,
+        nameAr: definition.nameAr,
+        isSystem: true,
+      },
+    });
+    roleIds[key] = role.id;
+
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
+    await prisma.rolePermission.createMany({
+      data: definition.permissions
+        .map((p) => permissionByKey.get(p))
+        .filter((id): id is string => Boolean(id))
+        .map((permissionId) => ({ roleId: role.id, permissionId })),
+    });
+  }
+
+  const passwordHash = await argon2.hash(DEMO_PASSWORD, { type: argon2.argon2id });
+  const users = [
+    { email: `admin@${spec.slug}.test`, fullName: `${spec.name} Administrator`, role: 'provider_admin' },
+    { email: `reception@${spec.slug}.test`, fullName: 'Reception Desk', role: 'receptionist' },
+  ];
+
+  for (const u of users) {
+    const user = await prisma.user.upsert({
+      where: { providerId_email: { providerId: provider.id, email: u.email } },
+      update: { fullName: u.fullName, passwordHash },
+      create: { providerId: provider.id, email: u.email, fullName: u.fullName, passwordHash },
+    });
+    await prisma.userRole.upsert({
+      where: { userId_roleId: { userId: user.id, roleId: roleIds[u.role] } },
+      update: {},
+      create: { userId: user.id, roleId: roleIds[u.role] },
+    });
+  }
+
+  const clinicIds = new Map<string, string>();
+  for (const b of spec.branches) {
+    const branch = await prisma.branch.upsert({
+      where: { providerId_name: { providerId: provider.id, name: b.name } },
+      update: {},
+      create: { providerId: provider.id, name: b.name },
+    });
+    for (const clinicName of b.clinics) {
+      const clinic = await prisma.clinic.upsert({
+        where: {
+          providerId_branchId_name: {
+            providerId: provider.id,
+            branchId: branch.id,
+            name: clinicName,
+          },
+        },
+        update: {},
+        create: { providerId: provider.id, branchId: branch.id, name: clinicName },
+      });
+      clinicIds.set(`${b.name}/${clinicName}`, clinic.id);
+      if (!clinicIds.has(clinicName)) clinicIds.set(clinicName, clinic.id);
+    }
+  }
+
+  const firstBranch = await prisma.branch.findFirstOrThrow({
+    where: { providerId: provider.id, name: spec.branches[0].name },
+  });
+
+  const doctorIds: string[] = [];
+  for (const d of spec.doctors) {
+    const existing = await prisma.doctor.findFirst({
+      where: { providerId: provider.id, fullName: d.name },
+    });
+    const doctor = existing
+      ? await prisma.doctor.update({
+          where: { id: existing.id },
+          data: { specialty: d.specialty, employmentType: d.employment },
+        })
+      : await prisma.doctor.create({
+          data: {
+            providerId: provider.id,
+            fullName: d.name,
+            specialty: d.specialty,
+            employmentType: d.employment,
+            clinicId: clinicIds.get(d.clinic) ?? null,
+          },
+        });
+    doctorIds.push(doctor.id);
+
+    // Sunday–Thursday, 09:00–17:00 with a 13:00–14:00 break.
+    await prisma.doctorSchedule.deleteMany({ where: { doctorId: doctor.id } });
+    for (const dayOfWeek of [0, 1, 2, 3, 4]) {
+      await prisma.doctorSchedule.create({
+        data: {
+          providerId: provider.id,
+          doctorId: doctor.id,
+          branchId: firstBranch.id,
+          clinicId: clinicIds.get(d.clinic) ?? null,
+          dayOfWeek,
+          startMinute: d.employment === 'PART_TIME' ? 13 * 60 : 9 * 60,
+          endMinute: 17 * 60,
+          breakStartMin: d.employment === 'PART_TIME' ? null : 13 * 60,
+          breakEndMin: d.employment === 'PART_TIME' ? null : 14 * 60,
+        },
+      });
+    }
+  }
+
+  const visitTypeIds: string[] = [];
+  for (const v of spec.visitTypes) {
+    const vt = await prisma.visitType.upsert({
+      where: { providerId_name: { providerId: provider.id, name: v.name } },
+      update: { defaultFee: v.fee, durationMin: v.duration },
+      create: {
+        providerId: provider.id,
+        name: v.name,
+        defaultFee: v.fee,
+        durationMin: v.duration,
+      },
+    });
+    visitTypeIds.push(vt.id);
+  }
+
+  const serviceIds = new Map<string, string>();
+  for (const s of spec.services) {
+    const service = await prisma.service.upsert({
+      where: { providerId_name: { providerId: provider.id, name: s.name } },
+      update: { fee: s.fee },
+      create: { providerId: provider.id, name: s.name, fee: s.fee },
+    });
+    serviceIds.set(s.name, service.id);
+  }
+
+  for (const p of spec.packages) {
+    const pkg = await prisma.package.upsert({
+      where: { providerId_name: { providerId: provider.id, name: p.name } },
+      update: { price: p.price, validityDays: p.validityDays },
+      create: {
+        providerId: provider.id,
+        name: p.name,
+        price: p.price,
+        validityDays: p.validityDays,
+      },
+    });
+    for (const item of p.items) {
+      const serviceId = serviceIds.get(item.service);
+      if (!serviceId) continue;
+      await prisma.packageItem.upsert({
+        where: { packageId_serviceId: { packageId: pkg.id, serviceId } },
+        update: { quantity: item.qty },
+        create: {
+          providerId: provider.id,
+          packageId: pkg.id,
+          serviceId,
+          quantity: item.qty,
+        },
+      });
+    }
+  }
+
+  const patientIds: string[] = [];
+  for (const [index, p] of spec.patients.entries()) {
+    const patient = await prisma.patient.upsert({
+      where: { providerId_mobile: { providerId: provider.id, mobile: p.mobile } },
+      update: { fullName: p.name, ageYears: p.age },
+      create: {
+        providerId: provider.id,
+        code: `P-${String(index + 1).padStart(6, '0')}`,
+        fullName: p.name,
+        mobile: p.mobile,
+        ageYears: p.age,
+        insuranceProvider: p.insurance ?? null,
+        insuranceExpiry: p.insurance
+          ? new Date(Date.now() + (index % 3 === 0 ? 20 : 200) * 86_400_000)
+          : null,
+        referredByDoctorId: index % 2 === 0 ? (doctorIds[0] ?? null) : null,
+      },
+    });
+    patientIds.push(patient.id);
+  }
+
+  for (const c of spec.inventory) {
+    const category = await prisma.inventoryCategory.upsert({
+      where: { providerId_name: { providerId: provider.id, name: c.category } },
+      update: {},
+      create: { providerId: provider.id, name: c.category },
+    });
+    for (const item of c.items) {
+      await prisma.inventoryItem.upsert({
+        where: { providerId_name: { providerId: provider.id, name: item.name } },
+        update: { quantity: item.qty },
+        create: {
+          providerId: provider.id,
+          categoryId: category.id,
+          branchId: firstBranch.id,
+          name: item.name,
+          unit: item.unit,
+          quantity: item.qty,
+          reorderLevel: 10,
+        },
+      });
+    }
+  }
+
+  // A spread of appointments around today so the dashboard and reports have
+  // something real to aggregate.
+  const clinicList = [...new Set(clinicIds.values())];
+  await prisma.appointment.deleteMany({ where: { providerId: provider.id } });
+
+  const statuses = ['DONE', 'DONE', 'IN_CLINIC', 'WAITING', 'SCHEDULED', 'CANCELLED'] as const;
+  for (let dayOffset = -60; dayOffset <= 7; dayOffset += 1) {
+    const perDay = dayOffset === 0 ? spec.patients.length : (Math.abs(dayOffset) % 3) + 1;
+    for (let n = 0; n < perDay; n += 1) {
+      const scheduledAt = new Date();
+      scheduledAt.setDate(scheduledAt.getDate() + dayOffset);
+      scheduledAt.setHours(9 + (n % 7), (n % 2) * 30, 0, 0);
+
+      const visitTypeId = visitTypeIds[n % visitTypeIds.length];
+      const visitType = await prisma.visitType.findUniqueOrThrow({ where: { id: visitTypeId } });
+      const status =
+        dayOffset < 0 ? (n % 6 === 5 ? 'CANCELLED' : 'DONE') : statuses[n % statuses.length];
+
+      await prisma.appointment.create({
+        data: {
+          providerId: provider.id,
+          patientId: patientIds[n % patientIds.length],
+          branchId: firstBranch.id,
+          clinicId: clinicList[n % clinicList.length],
+          doctorId: doctorIds[n % doctorIds.length],
+          visitTypeId,
+          scheduledAt,
+          durationMin: visitType.durationMin,
+          status,
+          fee: visitType.defaultFee,
+          vaccination: visitType.name === 'Vaccination' ? 'MMR' : null,
+        },
+      });
+    }
+  }
+
+  const counts = {
+    branches: spec.branches.length,
+    doctors: doctorIds.length,
+    patients: patientIds.length,
+    appointments: await prisma.appointment.count({ where: { providerId: provider.id } }),
+  };
+  console.log(`  ${spec.name} (${spec.slug}):`, counts);
+}
+
+async function main(): Promise<void> {
+  console.log('Seeding permissions...');
+  await seedPermissions();
+  console.log('Seeding providers...');
+  for (const spec of SPECS) await seedProvider(spec);
+  console.log(`\nDemo login password for every seeded user: ${DEMO_PASSWORD}`);
+  console.log('  admin@care-clinic.test / reception@care-clinic.test');
+  console.log('  admin@noor-medical.test / reception@noor-medical.test');
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

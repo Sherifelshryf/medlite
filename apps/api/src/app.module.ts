@@ -1,6 +1,38 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { throttleLimits } from './common/throttle.config';
+import { PermissionsGuard } from './common/guards/permissions.guard';
 import { HealthModule } from './health/health.module';
+import { PatientsModule } from './patients/patients.module';
+import { PrismaModule } from './prisma/prisma.module';
 
-@Module({ imports: [ConfigModule.forRoot({ isGlobal: true }), HealthModule] })
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    // Limits are env-tunable so the e2e suite can log in repeatedly without
+    // tripping the production-strength auth limiter.
+    ThrottlerModule.forRoot([
+      { name: 'default', ttl: 60_000, limit: throttleLimits.default() },
+      { name: 'auth', ttl: 60_000, limit: throttleLimits.login() },
+    ]),
+    JwtModule.register({ global: true }),
+    PrismaModule,
+    AuditModule,
+    HealthModule,
+    AuthModule,
+    PatientsModule,
+  ],
+  providers: [
+    // Order matters: rate limit, then authenticate, then authorize.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+  ],
+})
 export class AppModule {}
