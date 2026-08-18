@@ -1,0 +1,19 @@
+{
+  "name": "nabta-provider-platform",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @nabta/web --filter @nabta/api dev",
+    "dev:web": "pnpm --filter @nabta/web dev",
+    "dev:api": "pnpm --filter @nabta/api dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3"
+  }
+}
