@@ -611,3 +611,113 @@ describe('Role privileges (e2e)', () => {
     });
   });
 });
+
+/** Adding a doctor is an administrator's job, and creates a working sign-in. */
+describe('Doctor management (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let adminToken: string;
+  let secretaryToken: string;
+  let clinicId: string;
+  let createdDoctorId: string | undefined;
+  let createdUserId: string | undefined;
+
+  const api = () => request(app.getHttpServer());
+  const stamp = Date.now().toString().slice(-7);
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const provider = await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } });
+    clinicId = (await prisma.clinic.findFirstOrThrow({ where: { providerId: provider.id } })).id;
+
+    adminToken = (
+      await api().post('/v1/auth/login').send({ email: A.admin, password: PASSWORD }).expect(200)
+    ).body.accessToken;
+    secretaryToken = (
+      await api().post('/v1/auth/login').send({ email: A.reception, password: PASSWORD }).expect(200)
+    ).body.accessToken;
+  });
+
+  afterAll(async () => {
+    if (createdDoctorId) {
+      await prisma.doctorSchedule.deleteMany({ where: { doctorId: createdDoctorId } });
+      await prisma.doctor.delete({ where: { id: createdDoctorId } }).catch(() => undefined);
+    }
+    if (createdUserId) {
+      await prisma.userRole.deleteMany({ where: { userId: createdUserId } });
+      await prisma.user.delete({ where: { id: createdUserId } }).catch(() => undefined);
+    }
+    await app?.close();
+  });
+
+  it('lets an administrator add a doctor with a working sign-in', async () => {
+    const email = `new.doctor.${stamp}@care-clinic.test`;
+
+    const created = await api()
+      .post('/v1/doctors')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fullName: `Dr. New ${stamp}`,
+        specialty: 'Cardiology',
+        clinicId,
+        consultationFee: 500,
+        loginEmail: email,
+        loginPassword: 'TemporaryPass2026!',
+      })
+      .expect(201);
+
+    createdDoctorId = created.body.id;
+    expect(created.body.consultationFee).toBeTruthy();
+
+    // The new sign-in works and resolves to the doctor record.
+    const session = await api()
+      .post('/v1/auth/login')
+      .send({ email, password: 'TemporaryPass2026!' })
+      .expect(200);
+
+    const me = await api()
+      .get('/v1/auth/me')
+      .set('Authorization', `Bearer ${session.body.accessToken}`)
+      .expect(200);
+
+    expect(me.body.doctorId).toBe(createdDoctorId);
+    createdUserId = me.body.userId;
+  });
+
+  it('gives a new doctor a round-the-clock schedule by default', async () => {
+    const schedule = await prisma.doctorSchedule.findMany({
+      where: { doctorId: createdDoctorId },
+    });
+    expect(schedule).toHaveLength(7);
+    for (const day of schedule) {
+      expect(day.startMinute).toBe(0);
+      expect(day.endMinute).toBe(24 * 60);
+    }
+  });
+
+  it('refuses a sign-in address that is already taken', async () => {
+    await api()
+      .post('/v1/doctors')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fullName: `Dr. Clash ${stamp}`,
+        loginEmail: A.admin,
+        loginPassword: 'TemporaryPass2026!',
+      })
+      .expect(409);
+  });
+
+  it('does not let a secretary add a doctor', async () => {
+    await api()
+      .post('/v1/doctors')
+      .set('Authorization', `Bearer ${secretaryToken}`)
+      .send({ fullName: `Dr. Nope ${stamp}` })
+      .expect(403);
+  });
+});

@@ -35,12 +35,16 @@ const doctorEmail = (fullName: string, slug: string): string =>
     .replace(/[^a-z]+/g, '.')
     .replace(/^\.|\.$/g, '')}@${slug}.test`;
 
-/**
- * Provider-local start times used for demo bookings: inside the seeded
- * 09:00-17:00 working day and clear of the 13:00-14:00 break, so the demo data
- * obeys the same rules the API enforces on real bookings.
- */
-const BOOKABLE_MINUTES = [9 * 60, 10 * 60 + 30, 11 * 60, 12 * 60 + 30, 14 * 60, 15 * 60, 16 * 60];
+/** Provider-local start times used for demo bookings, spread across the day. */
+const BOOKABLE_MINUTES = [
+  8 * 60,
+  10 * 60 + 30,
+  13 * 60,
+  15 * 60 + 30,
+  18 * 60,
+  20 * 60 + 30,
+  23 * 60,
+];
 
 interface ProviderSpec {
   slug: string;
@@ -48,7 +52,7 @@ interface ProviderSpec {
   nameAr: string;
   currency: string;
   timezone: string;
-  /** 0 = Sunday .. 6 = Saturday. Weekends differ by country. */
+  /** 0 = Sunday .. 6 = Saturday. Open every day. */
   workingDays: number[];
   branches: { name: string; clinics: string[] }[];
   doctors: {
@@ -85,7 +89,7 @@ const SPECS: ProviderSpec[] = [
     nameAr: 'عيادة كير',
     currency: 'EGP',
     timezone: 'Africa/Cairo',
-    workingDays: [0, 1, 2, 3, 4], // Sunday–Thursday; Egypt's weekend is Fri–Sat.
+    workingDays: [0, 1, 2, 3, 4, 5, 6],
     branches: [
       { name: 'Nasr City branch', clinics: ['Dermatology', 'General practice', 'Pediatrics'] },
       { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
@@ -148,9 +152,7 @@ const SPECS: ProviderSpec[] = [
     nameAr: 'مركز النيل الطبي',
     currency: 'EGP',
     timezone: 'Africa/Cairo',
-    // Saturday–Thursday. Many Egyptian private clinics open on Saturday and
-    // close only on Friday.
-    workingDays: [6, 0, 1, 2, 3, 4],
+    workingDays: [0, 1, 2, 3, 4, 5, 6],
     branches: [
       { name: 'Smouha branch', clinics: ['Dentistry', 'Orthopedics'] },
       { name: 'Sidi Gaber branch', clinics: ['Dentistry'] },
@@ -369,6 +371,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
     // Sunday–Thursday, 09:00–17:00 with a 13:00–14:00 break.
     await prisma.doctorSchedule.deleteMany({ where: { doctorId: doctor.id } });
     for (const dayOfWeek of spec.workingDays) {
+      // Round the clock, no break: the clinic is open 24/7.
       await prisma.doctorSchedule.create({
         data: {
           providerId: provider.id,
@@ -376,10 +379,10 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
           branchId: firstBranch.id,
           clinicId: clinicIds.get(d.clinic) ?? null,
           dayOfWeek,
-          startMinute: d.employment === 'PART_TIME' ? 13 * 60 : 9 * 60,
-          endMinute: 17 * 60,
-          breakStartMin: d.employment === 'PART_TIME' ? null : 13 * 60,
-          breakEndMin: d.employment === 'PART_TIME' ? null : 14 * 60,
+          startMinute: 0,
+          endMinute: 24 * 60,
+          breakStartMin: null,
+          breakEndMin: null,
         },
       });
     }
@@ -532,12 +535,16 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       // Offset by the day as well as the slot, otherwise the same modulo that
       // picks the doctor also picks the status and one doctor ends up with
       // nothing but completed visits.
+      // Past days are settled; today and the days ahead keep a live mix so
+      // every doctor has appointments still to work through.
       const status =
         dayOffset < 0
           ? (n + dayOffset) % 6 === 0
             ? 'CANCELLED'
             : 'DONE'
-          : statuses[(n + dayOffset) % statuses.length];
+          : (['WAITING', 'SCHEDULED', 'IN_CLINIC', 'SCHEDULED', 'DONE', 'WAITING'] as const)[
+              (n + dayOffset) % 6
+            ];
       const priority = (['ROUTINE', 'ROUTINE', 'FOLLOW_UP', 'ROUTINE', 'URGENT'] as const)[n % 5];
       const deliveryMode = (['IN_PERSON', 'IN_PERSON', 'IN_PERSON', 'TELEHEALTH'] as const)[n % 4];
 

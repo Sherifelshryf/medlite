@@ -1,7 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
-import clsx from 'clsx';
+import { useActionState, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import type { AppointmentDetail } from '@/lib/types';
 import { Icon } from '@/components/icons';
@@ -16,7 +15,7 @@ interface StockLine {
   quantity: number;
 }
 
-interface Labels {
+export interface VisitLabels {
   startVisit: string;
   completeVisit: string;
   clinicalNotes: string;
@@ -28,12 +27,21 @@ interface Labels {
   details: string;
   quantity: string;
   inStock: string;
+  confirmCompletion: string;
+  whatWasUsed: string;
+  nothingUsed: string;
+  reviewBeforeClosing: string;
+  notesSaved: string;
+  cancel: string;
 }
 
+const field =
+  'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-[color:var(--color-brand)] focus:ring-2 focus:ring-[color:var(--color-brand-ring)]';
+
 /**
- * Where a clinician actually works: read the patient, write findings, and say
- * what was used. Completing the visit asks for consumables in the same step,
- * because anything asked for afterwards does not get recorded.
+ * Where a clinician works. Saving findings and closing the visit are separate
+ * actions: notes get written throughout, and closing is a deliberate step that
+ * asks what came off the shelf before it commits.
  */
 export function VisitPanel({
   appointment,
@@ -48,19 +56,24 @@ export function VisitPanel({
   locale: Locale;
   timeZone: string;
   canRecord: boolean;
-  labels: Labels;
+  labels: VisitLabels;
 }) {
-  const [used, setUsed] = useState<Record<string, number>>({});
-  const [picker, setPicker] = useState('');
+  // Held here rather than in the form so the completion dialog can submit the
+  // same text the clinician has been typing.
+  const [notes, setNotes] = useState(appointment.notes ?? '');
+  const [medication, setMedication] = useState(appointment.medication ?? '');
+  const [closing, setClosing] = useState(false);
+
   const [saveState, saveAction, saving] = useActionState(saveClinicalAction, null);
-  const [doneState, doneAction, completing] = useActionState(completeVisitAction, null);
 
-  const finished = appointment.status === 'DONE' || appointment.status === 'CANCELLED';
+  useEffect(() => {
+    setNotes(appointment.notes ?? '');
+    setMedication(appointment.medication ?? '');
+  }, [appointment.id, appointment.notes, appointment.medication]);
+
+  const cancelled = appointment.status === 'CANCELLED';
+  const finished = appointment.status === 'DONE' || cancelled;
   const notStarted = appointment.status === 'SCHEDULED' || appointment.status === 'WAITING';
-
-  const lines = Object.entries(used)
-    .filter(([, quantity]) => quantity > 0)
-    .map(([itemId, quantity]) => ({ itemId, quantity }));
 
   const when = new Date(appointment.scheduledAt).toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-GB', {
     timeZone,
@@ -70,9 +83,6 @@ export function VisitPanel({
     minute: '2-digit',
     hourCycle: 'h23',
   });
-
-  const field =
-    'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-[color:var(--color-brand)] focus:ring-2 focus:ring-[color:var(--color-brand-ring)]';
 
   return (
     <Card className="self-start">
@@ -95,22 +105,20 @@ export function VisitPanel({
           </a>
         </div>
 
-        {/* One button for the next step, matching the API's transition rules. */}
-        {notStarted && (
-          <StartButton id={appointment.id} label={labels.startVisit} />
-        )}
+        {notStarted && <StartButton id={appointment.id} label={labels.startVisit} />}
 
-        <form action={finished ? saveAction : doneAction} className="space-y-4">
+        {/* Notes save on their own, at any point in the visit. */}
+        <form action={saveAction} className="space-y-4">
           <input type="hidden" name="appointmentId" value={appointment.id} />
-          <input type="hidden" name="items" value={JSON.stringify(lines)} />
 
           <label className="block">
             <span className="mb-1.5 block text-sm font-semibold">{labels.clinicalNotes}</span>
             <textarea
               name="notes"
-              rows={4}
-              defaultValue={appointment.notes ?? ''}
-              disabled={appointment.status === 'CANCELLED'}
+              rows={5}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              disabled={cancelled}
               className={`${field} resize-y`}
             />
           </label>
@@ -119,118 +127,223 @@ export function VisitPanel({
             <span className="mb-1.5 block text-sm font-semibold">{labels.medications}</span>
             <textarea
               name="medication"
-              rows={2}
-              defaultValue={appointment.medication ?? ''}
-              disabled={appointment.status === 'CANCELLED'}
+              rows={3}
+              value={medication}
+              onChange={(event) => setMedication(event.target.value)}
+              disabled={cancelled}
               className={`${field} resize-y`}
             />
           </label>
 
-          {canRecord && !finished && (
-            <div>
-              <p className="mb-1.5 text-sm font-semibold">{labels.itemsUsed}</p>
-
-              <select
-                value={picker}
-                onChange={(event) => {
-                  const id = event.target.value;
-                  if (id) setUsed((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
-                  setPicker('');
-                }}
-                className={field}
-              >
-                <option value="">{labels.addUsedItem}</option>
-                {stock.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} — {item.quantity} {item.unit} {labels.inStock}
-                  </option>
-                ))}
-              </select>
-
-              {lines.length > 0 && (
-                <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line">
-                  {lines.map((line) => {
-                    const item = stock.find((s) => s.id === line.itemId);
-                    if (!item) return null;
-                    return (
-                      <li key={line.itemId} className="flex items-center gap-3 px-3 py-2">
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.name}</span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setUsed((current) => ({
-                                ...current,
-                                [line.itemId]: Math.max(0, line.quantity - 1),
-                              }))
-                            }
-                            className="grid h-7 w-7 place-items-center rounded border border-line text-lg leading-none"
-                            aria-label={`Fewer ${item.name}`}
-                          >
-                            −
-                          </button>
-                          <span className="w-6 text-center text-sm font-bold tabular-nums">
-                            {line.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={line.quantity >= item.quantity}
-                            onClick={() =>
-                              setUsed((current) => ({ ...current, [line.itemId]: line.quantity + 1 }))
-                            }
-                            className="grid h-7 w-7 place-items-center rounded border border-line text-lg leading-none disabled:opacity-40"
-                            aria-label={`More ${item.name}`}
-                          >
-                            +
-                          </button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {appointment.inventoryUsages && appointment.inventoryUsages.length > 0 && (
-            <div className="rounded-lg bg-subtle p-3">
-              <p className="mb-1.5 text-[11px] font-bold tracking-wide text-faint uppercase">
-                {labels.itemsUsed}
-              </p>
-              <ul className="space-y-1">
-                {appointment.inventoryUsages.map((usage) => (
-                  <li key={usage.id} className="flex justify-between text-sm">
-                    <span>{usage.item.name}</span>
-                    <span className="font-semibold tabular-nums">
-                      {Number(usage.quantity)} {usage.item.unit}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {(saveState?.error || doneState?.error) && (
+          {saveState?.error && (
             <p role="alert" className="rounded-lg bg-[color:var(--color-danger-soft)] px-3 py-2 text-sm text-[color:var(--color-danger)]">
-              {saveState?.error ?? doneState?.error}
+              {saveState.error}
+            </p>
+          )}
+          {saveState?.ok && (
+            <p className="rounded-lg bg-[color:var(--color-brand-soft)] px-3 py-2 text-sm font-medium text-[color:var(--color-brand)]">
+              {labels.notesSaved}
             </p>
           )}
 
           <button
             type="submit"
-            disabled={saving || completing || appointment.status === 'CANCELLED'}
-            className={clsx(
-              'w-full rounded-lg px-4 py-2.5 text-sm font-bold transition disabled:opacity-50',
-              finished
-                ? 'border border-line hover:bg-subtle'
-                : 'bg-[color:var(--color-brand)] text-white hover:bg-[color:var(--color-brand-dark)]',
-            )}
+            disabled={saving || cancelled}
+            className="w-full rounded-lg border border-line px-4 py-2.5 text-sm font-bold transition hover:bg-subtle disabled:opacity-50"
           >
-            {saving || completing ? '…' : finished ? labels.saveNotes : labels.completeVisit}
+            {saving ? '…' : labels.saveNotes}
           </button>
         </form>
+
+        {appointment.inventoryUsages && appointment.inventoryUsages.length > 0 && (
+          <div className="rounded-lg bg-subtle p-3">
+            <p className="mb-1.5 text-[11px] font-bold tracking-wide text-faint uppercase">
+              {labels.itemsUsed}
+            </p>
+            <ul className="space-y-1">
+              {appointment.inventoryUsages.map((usage) => (
+                <li key={usage.id} className="flex justify-between text-sm">
+                  <span>{usage.item.name}</span>
+                  <span className="font-semibold tabular-nums">
+                    {Number(usage.quantity)} {usage.item.unit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {!finished && (
+          <button
+            type="button"
+            onClick={() => setClosing(true)}
+            className="w-full rounded-lg bg-[color:var(--color-brand)] px-4 py-3 text-sm font-bold text-white transition hover:bg-[color:var(--color-brand-dark)]"
+          >
+            {labels.completeVisit}
+          </button>
+        )}
       </div>
+
+      {closing && (
+        <CompleteDialog
+          appointment={appointment}
+          stock={stock}
+          notes={notes}
+          medication={medication}
+          canRecord={canRecord}
+          labels={labels}
+          onClose={() => setClosing(false)}
+        />
+      )}
     </Card>
+  );
+}
+
+/**
+ * Closing a visit asks what was used before it commits, rather than expecting
+ * the clinician to remember afterwards.
+ */
+function CompleteDialog({
+  appointment,
+  stock,
+  notes,
+  medication,
+  canRecord,
+  labels,
+  onClose,
+}: {
+  appointment: AppointmentDetail;
+  stock: StockLine[];
+  notes: string;
+  medication: string;
+  canRecord: boolean;
+  labels: VisitLabels;
+  onClose: () => void;
+}) {
+  const [used, setUsed] = useState<Record<string, number>>({});
+  const [query, setQuery] = useState('');
+  const [state, action, pending] = useActionState(completeVisitAction, null);
+
+  useEffect(() => {
+    if (state?.ok) onClose();
+  }, [state, onClose]);
+
+  const lines = Object.entries(used)
+    .filter(([, quantity]) => quantity > 0)
+    .map(([itemId, quantity]) => ({ itemId, quantity }));
+
+  const matches = query.trim().length
+    ? stock.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()))
+    : stock;
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={onClose}>
+      <div
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-surface shadow-xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
+          <div>
+            <h2 className="font-semibold">{labels.confirmCompletion}</h2>
+            <p className="text-xs text-muted">{appointment.patient.fullName}</p>
+          </div>
+          <button type="button" onClick={onClose} className="text-muted hover:text-ink" aria-label="Close">
+            ✕
+          </button>
+        </header>
+
+        <form action={action} className="space-y-4 p-5">
+          <input type="hidden" name="appointmentId" value={appointment.id} />
+          <input type="hidden" name="notes" value={notes} />
+          <input type="hidden" name="medication" value={medication} />
+          <input type="hidden" name="items" value={JSON.stringify(lines)} />
+
+          {canRecord ? (
+            <>
+              <div>
+                <p className="text-sm font-semibold">{labels.whatWasUsed}</p>
+                <p className="mt-0.5 text-xs text-muted">{labels.reviewBeforeClosing}</p>
+              </div>
+
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={labels.addUsedItem}
+                className={field}
+              />
+
+              <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+                {matches.length === 0 && (
+                  <li className="px-4 py-6 text-center text-sm text-muted">—</li>
+                )}
+                {matches.map((item) => {
+                  const quantity = used[item.id] ?? 0;
+                  return (
+                    <li
+                      key={item.id}
+                      className={`flex items-center gap-3 px-4 py-2.5 ${
+                        quantity > 0 ? 'bg-[color:var(--color-brand-soft)]' : ''
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{item.name}</span>
+                        <span className="text-xs text-muted">
+                          {item.quantity} {item.unit} {labels.inStock}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={quantity === 0}
+                          onClick={() =>
+                            setUsed((current) => ({ ...current, [item.id]: Math.max(0, quantity - 1) }))
+                          }
+                          className="grid h-7 w-7 place-items-center rounded border border-line text-lg leading-none disabled:opacity-40"
+                          aria-label={`Fewer ${item.name}`}
+                        >
+                          −
+                        </button>
+                        <span className="w-6 text-center text-sm font-bold tabular-nums">{quantity}</span>
+                        <button
+                          type="button"
+                          disabled={quantity >= item.quantity}
+                          onClick={() => setUsed((current) => ({ ...current, [item.id]: quantity + 1 }))}
+                          className="grid h-7 w-7 place-items-center rounded border border-line text-lg leading-none disabled:opacity-40"
+                          aria-label={`More ${item.name}`}
+                        >
+                          +
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : (
+            <p className="text-sm text-muted">{labels.reviewBeforeClosing}</p>
+          )}
+
+          {state?.error && (
+            <p role="alert" className="rounded-lg bg-[color:var(--color-danger-soft)] px-3 py-2 text-sm text-[color:var(--color-danger)]">
+              {state.error}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-line pt-4">
+            <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-semibold text-muted">
+              {labels.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={pending}
+              className="rounded-lg bg-[color:var(--color-brand)] px-5 py-2 text-sm font-bold text-white disabled:opacity-60"
+            >
+              {pending ? '…' : lines.length === 0 ? labels.nothingUsed : labels.completeVisit}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 

@@ -125,6 +125,12 @@ export default async function MyClinicPage({
               details: t.details,
               quantity: t.quantity,
               inStock: t.inStockLabel,
+              confirmCompletion: t.confirmCompletion,
+              whatWasUsed: t.whatWasUsed,
+              nothingUsed: t.nothingUsed,
+              reviewBeforeClosing: t.reviewBeforeClosing,
+              notesSaved: t.notesSaved,
+              cancel: t.cancel2,
             }}
           />
         ) : (

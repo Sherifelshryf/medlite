@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { getReference } from '@/lib/format';
+import { getMe, getReference } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
 import type { DoctorRow, ScheduleWindow } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Avatar, Card, EmptyState, PageHeaderCard } from '@/components/ui';
+import { DoctorDialog, type DoctorDialogLabels } from './doctor-dialog';
 import { DoctorFilters } from './filters';
 
 export const dynamic = 'force-dynamic';
@@ -42,16 +43,48 @@ export default async function DoctorsPage({
   if (params.q) query.set('q', params.q);
   if (params.clinicId) query.set('clinicId', params.clinicId);
 
-  const [reference, doctors] = await Promise.all([
+  const [me, reference, doctors] = await Promise.all([
+    getMe(),
     getReference(),
     api<DoctorRow[]>(`/doctors?${query}`),
   ]);
+
+  const canManage = me.permissions.includes('doctor:manage');
+  const dialogLabels: DoctorDialogLabels = {
+    addDoctor: t.addDoctor,
+    editDoctor: t.editItem,
+    doctorName: t.doctorName,
+    specialty: t.specialty,
+    clinic: t.clinic,
+    employment: t.employment,
+    fullTime: t.fullTime,
+    partTime: t.partTime,
+    consultationFee: t.consultationFee,
+    room: t.room,
+    signIn: t.signIn2,
+    tempPassword: t.tempPassword,
+    loginHint: t.loginHint,
+    openAllHours: t.openAllHours,
+    save: t.save,
+    cancel: t.cancel2,
+  };
+  const clinicOptions = reference.clinics.map((c) => ({ id: c.id, name: c.name }));
 
   return (
     <main className="space-y-4 p-4 lg:p-6">
       <PageHeaderCard
         title={t.doctors}
         subtitle={`${doctors.length} · ${doctors.filter((d) => d.status !== 'OFF_DUTY').length} ${t.onDutyDoctors.toLowerCase()}`}
+        action={
+          canManage ? (
+            <DoctorDialog
+              mode="create"
+              clinics={clinicOptions}
+              currency={reference.provider.currency}
+              labels={dialogLabels}
+            />
+          ) : undefined
+        }
       />
 
       <Card className="p-3">

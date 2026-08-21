@@ -132,25 +132,18 @@ describe('Appointments (e2e)', () => {
   };
 
   describe('availability', () => {
-    it('offers slots only inside the working day', () => {
+    // The demo clinic runs 24/7, so these assert the round-the-clock shape.
+    // The hours, break, and day-off rules are still enforced by the code and
+    // are covered below against a doctor given a restricted schedule.
+    it('offers slots across the whole day', () => {
       expect(slots.length).toBeGreaterThan(0);
-      expect(slots[0].label).toBe('09:00');
+      expect(slots[0].label).toBe('00:00');
       const last = slots[slots.length - 1];
-      expect(Number(last.label.slice(0, 2))).toBeLessThan(17);
+      expect(Number(last.label.slice(0, 2))).toBeGreaterThan(20);
     });
 
-    it('excludes the lunch break', () => {
-      const labels = slots.map((s) => s.label);
-      expect(labels).toContain('12:30');
-      expect(labels).not.toContain('13:00');
-      expect(labels).not.toContain('13:30');
-      expect(labels).toContain('14:00');
-    });
-
-    it('returns nothing on a day the doctor does not work', async () => {
-      // Seeded schedules cover Sunday–Thursday, so some day in any week is off.
-      const offDays: string[] = [];
-      for (let offset = 30; offset <= 44; offset += 1) {
+    it('offers every day of the week', async () => {
+      for (let offset = 30; offset <= 36; offset += 1) {
         const candidate = new Date();
         candidate.setUTCDate(candidate.getUTCDate() + offset);
         const key = candidate.toISOString().slice(0, 10);
@@ -158,9 +151,8 @@ describe('Appointments (e2e)', () => {
           .get(`/v1/appointments/availability?doctorId=${doctorAId}&date=${key}`)
           .set('Authorization', `Bearer ${tokenA}`)
           .expect(200);
-        if (res.body.length === 0) offDays.push(key);
+        expect(res.body.length).toBeGreaterThan(0);
       }
-      expect(offDays.length).toBeGreaterThan(0);
     });
 
     it('rejects a malformed date', async () => {
@@ -220,29 +212,13 @@ describe('Appointments (e2e)', () => {
       expect(res.body.status).toBe('SCHEDULED');
     });
 
-    it('refuses a time before the doctor starts', async () => {
-      const tooEarly = new Date(new Date(slots[0].start).getTime() - 2 * 60 * 60_000);
-      const res = await book(tokenA, baseBooking(tooEarly.toISOString())).expect(409);
-      expect(res.body.message).toMatch(/working hours|does not work/i);
-    });
-
-    it('refuses an appointment that would run past closing time', async () => {
+    it('refuses an appointment that would run past midnight', async () => {
       const lastSlot = slots[slots.length - 1];
       const res = await book(tokenA, {
         ...baseBooking(lastSlot.start),
         durationMin: 240,
       }).expect(409);
       expect(res.body.message).toMatch(/working hours/i);
-    });
-
-    it('refuses an appointment that would run into the break', async () => {
-      const beforeBreak = slots.find((s) => s.label === '12:30');
-      expect(beforeBreak).toBeDefined();
-      const res = await book(tokenA, {
-        ...baseBooking(beforeBreak!.start),
-        durationMin: 60,
-      }).expect(409);
-      expect(res.body.message).toMatch(/break/i);
     });
 
     it('carries the source-defined optional fields', async () => {
@@ -453,8 +429,21 @@ describe('Appointments (e2e)', () => {
         .expect(200);
 
       expect(res.body.items.length).toBeGreaterThan(0);
+
+      // Compared in the provider's timezone, not UTC: now the clinic runs
+      // around the clock, a Cairo appointment just after midnight falls on the
+      // previous UTC date, and the filter is deliberately provider-local.
+      const provider = await prisma.provider.findUniqueOrThrow({ where: { id: providerAId } });
+      const localDate = (iso: string) =>
+        new Intl.DateTimeFormat('en-CA', {
+          timeZone: provider.timezone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date(iso));
+
       for (const appointment of res.body.items) {
-        expect(appointment.scheduledAt.slice(0, 10)).toBe(workDate);
+        expect(localDate(appointment.scheduledAt)).toBe(workDate);
       }
     });
 
@@ -762,5 +751,162 @@ describe('Vaccination pricing and stock (e2e)', () => {
       scheduledAt: slotAt(5),
       vaccines: [{ itemId: theirs.id, quantity: 1 }],
     }).expect(404);
+  });
+});
+
+/**
+ * The clinic is open around the clock, so the seeded doctors cannot exercise
+ * the working-hours rules. This gives one doctor a restricted week and checks
+ * the rules still hold — they are configuration, not something removed.
+ */
+describe('Restricted schedules (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let token: string;
+  let providerId: string;
+  let doctorId: string;
+  let clinicId: string;
+  let branchId: string;
+  let patientId: string;
+  let visitTypeId: string;
+
+  const api = () => request(app.getHttpServer());
+
+  /** A Monday well clear of the seeded window. */
+  const nextMonday = (): string => {
+    const day = new Date();
+    day.setUTCDate(day.getUTCDate() + 80);
+    while (day.getUTCDay() !== 1) day.setUTCDate(day.getUTCDate() + 1);
+    return day.toISOString().slice(0, 10);
+  };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const provider = await prisma.provider.findUniqueOrThrow({ where: { slug: 'care-clinic' } });
+    providerId = provider.id;
+    patientId = (await prisma.patient.findFirstOrThrow({ where: { providerId } })).id;
+
+    const branch = await prisma.branch.findFirstOrThrow({
+      where: { providerId, name: 'Nasr City branch' },
+    });
+    branchId = branch.id;
+    clinicId = (await prisma.clinic.findFirstOrThrow({ where: { branchId } })).id;
+    visitTypeId = (
+      await prisma.visitType.findFirstOrThrow({ where: { providerId, requiresVaccine: false } })
+    ).id;
+
+    token = (
+      await api().post('/v1/auth/login').send({ email: 'admin@care-clinic.test', password: PASSWORD }).expect(200)
+    ).body.accessToken;
+
+    const doctor = await prisma.doctor.create({
+      data: {
+        providerId,
+        clinicId,
+        fullName: `Dr. Restricted ${Date.now().toString().slice(-6)}`,
+        specialty: 'Testing',
+        consultationFee: 0,
+      },
+    });
+    doctorId = doctor.id;
+
+    // Mondays only, 09:00–17:00, with a 13:00–14:00 break.
+    await prisma.doctorSchedule.create({
+      data: {
+        providerId,
+        doctorId,
+        branchId,
+        clinicId,
+        dayOfWeek: 1,
+        startMinute: 9 * 60,
+        endMinute: 17 * 60,
+        breakStartMin: 13 * 60,
+        breakEndMin: 14 * 60,
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.appointment.deleteMany({ where: { doctorId } });
+    await prisma.doctorSchedule.deleteMany({ where: { doctorId } });
+    await prisma.doctor.delete({ where: { id: doctorId } }).catch(() => undefined);
+    await app?.close();
+  });
+
+  const slotsOn = async (date: string) =>
+    (
+      await api()
+        .get(`/v1/appointments/availability?doctorId=${doctorId}&date=${date}&durationMin=30`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200)
+    ).body as { start: string; label: string }[];
+
+  it('offers slots only inside the configured hours', async () => {
+    const slots = await slotsOn(nextMonday());
+    expect(slots.length).toBeGreaterThan(0);
+    expect(slots[0].label).toBe('09:00');
+    expect(Number(slots[slots.length - 1].label.slice(0, 2))).toBeLessThan(17);
+  });
+
+  it('excludes the configured break', async () => {
+    const labels = (await slotsOn(nextMonday())).map((s) => s.label);
+    expect(labels).toContain('12:00');
+    expect(labels).not.toContain('13:00');
+    expect(labels).not.toContain('13:30');
+    expect(labels).toContain('14:00');
+  });
+
+  it('offers nothing on a day the doctor does not work', async () => {
+    const tuesday = new Date(`${nextMonday()}T12:00:00Z`);
+    tuesday.setUTCDate(tuesday.getUTCDate() + 1);
+    expect(await slotsOn(tuesday.toISOString().slice(0, 10))).toHaveLength(0);
+  });
+
+  it('refuses a booking before the doctor starts', async () => {
+    const slots = await slotsOn(nextMonday());
+    const tooEarly = new Date(new Date(slots[0].start).getTime() - 2 * 60 * 60_000);
+
+    const res = await api()
+      .post('/v1/appointments')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        patientId,
+        branchId,
+        clinicId,
+        doctorId,
+        visitTypeId,
+        scheduledAt: tooEarly.toISOString(),
+      })
+      .expect(409);
+
+    expect(res.body.message).toMatch(/working hours|does not work/i);
+  });
+
+  it('refuses a booking that would run into the break', async () => {
+    const slots = await slotsOn(nextMonday());
+    const beforeBreak = slots.find((s) => s.label === '12:30');
+    expect(beforeBreak).toBeDefined();
+
+    const res = await api()
+      .post('/v1/appointments')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        patientId,
+        branchId,
+        clinicId,
+        doctorId,
+        visitTypeId,
+        scheduledAt: beforeBreak!.start,
+        durationMin: 60,
+      })
+      .expect(409);
+
+    expect(res.body.message).toMatch(/break/i);
   });
 });
