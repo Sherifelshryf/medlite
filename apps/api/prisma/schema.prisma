@@ -378,15 +378,19 @@ model PatientDocument {
 // ----------------------------------------------------------- reservations
 
 model VisitType {
-  id          String   @id @default(uuid()) @db.Uuid
-  providerId  String   @db.Uuid
-  name        String
-  nameAr      String?
-  defaultFee  Decimal? @db.Decimal(10, 2)
-  durationMin Int      @default(30)
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String   @id @default(uuid()) @db.Uuid
+  providerId      String   @db.Uuid
+  name            String
+  nameAr          String?
+  defaultFee      Decimal? @db.Decimal(10, 2)
+  durationMin     Int      @default(30)
+  /// When set, booking this visit type offers the vaccine stock list and
+  /// consumes what is chosen. Configured per provider rather than matched on
+  /// the label, which would break the moment it is renamed or translated.
+  requiresVaccine Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   provider     Provider      @relation(fields: [providerId], references: [id], onDelete: Cascade)
   appointments Appointment[]
@@ -585,6 +589,8 @@ model InventoryCategory {
   providerId String   @db.Uuid
   name       String
   nameAr     String?
+  /// Marks the category whose items can be administered at a visit.
+  isVaccine  Boolean  @default(false)
   isActive   Boolean  @default(true)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
@@ -608,6 +614,9 @@ model InventoryItem {
   unit         String    @default("unit")
   /// Where the stock physically sits, e.g. "Vaccine cold storage #1".
   location     String?
+  /// What the patient is charged for one unit. Null means the item is not
+  /// billed directly.
+  unitPrice    Decimal?  @db.Decimal(10, 2)
   quantity     Decimal   @default(0) @db.Decimal(12, 2)
   reorderLevel Decimal?  @db.Decimal(12, 2)
   batchNumber  String?

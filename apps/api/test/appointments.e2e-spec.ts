@@ -179,13 +179,18 @@ describe('Appointments (e2e)', () => {
   });
 
   describe('creating', () => {
-    it('books a free slot and defaults fee and duration from the visit type', async () => {
+    it('books a free slot and totals the clinic and doctor charges', async () => {
       const res = await book(tokenA, baseBooking(slots[0].start)).expect(201);
       track(res.body.id);
 
+      const doctor = await prisma.doctor.findUniqueOrThrow({ where: { id: doctorAId } });
+      const visitType = await prisma.visitType.findUniqueOrThrow({ where: { id: visitTypeId } });
+
       expect(res.body.status).toBe('SCHEDULED');
       expect(res.body.durationMin).toBe(consultationDuration);
-      expect(Number(res.body.fee)).toBe(450);
+      expect(Number(res.body.fee)).toBe(
+        Number(visitType.defaultFee ?? 0) + Number(doctor.consultationFee ?? 0),
+      );
       expect(res.body.providerId).toBe(providerAId);
     });
 
@@ -543,5 +548,212 @@ describe('Appointments (e2e)', () => {
       await api().get('/v1/appointments').expect(401);
       await api().get('/v1/appointments/summary').expect(401);
     });
+  });
+});
+
+/**
+ * Vaccination visits price from stock and consume it. The charge and the
+ * ledger have to move together, or the clinic bills for doses it still thinks
+ * it has.
+ */
+describe('Vaccination pricing and stock (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let token: string;
+  let providerId: string;
+  let patientId: string;
+  let branchId: string;
+  let clinicId: string;
+  let doctorId: string;
+  let vaccineVisitTypeId: string;
+  let plainVisitTypeId: string;
+  let vaccine: { id: string; name: string; unitPrice: unknown; quantity: unknown };
+  let clinicFee: number;
+  let doctorFee: number;
+  let vaccinePrice: number;
+  let workDate: string;
+  let slots: { start: string; label: string }[] = [];
+  const created: string[] = [];
+
+  const api = () => request(app.getHttpServer());
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    providerId = (await prisma.provider.findUniqueOrThrow({ where: { slug: 'care-clinic' } })).id;
+    patientId = (await prisma.patient.findFirstOrThrow({ where: { providerId } })).id;
+
+    const branch = await prisma.branch.findFirstOrThrow({
+      where: { providerId, name: 'Nasr City branch' },
+    });
+    branchId = branch.id;
+
+    const doctor = await prisma.doctor.findFirstOrThrow({
+      where: { providerId, employmentType: 'FULL_TIME', clinicId: { not: null } },
+    });
+    doctorId = doctor.id;
+    clinicId = doctor.clinicId!;
+    doctorFee = Number(doctor.consultationFee ?? 0);
+
+    const vaccineType = await prisma.visitType.findFirstOrThrow({
+      where: { providerId, requiresVaccine: true },
+    });
+    vaccineVisitTypeId = vaccineType.id;
+    clinicFee = Number(vaccineType.defaultFee ?? 0);
+
+    plainVisitTypeId = (
+      await prisma.visitType.findFirstOrThrow({ where: { providerId, requiresVaccine: false } })
+    ).id;
+
+    vaccine = await prisma.inventoryItem.findFirstOrThrow({
+      where: { providerId, category: { isVaccine: true }, unitPrice: { not: null } },
+    });
+    vaccinePrice = Number(vaccine.unitPrice);
+
+    token = (
+      await api().post('/v1/auth/login').send({ email: 'admin@care-clinic.test', password: PASSWORD }).expect(200)
+    ).body.accessToken;
+
+    for (let offset = 55; offset <= 70; offset += 1) {
+      const day = new Date();
+      day.setUTCDate(day.getUTCDate() + offset);
+      const key = day.toISOString().slice(0, 10);
+      const res = await api()
+        .get(`/v1/appointments/availability?doctorId=${doctorId}&date=${key}&durationMin=${vaccineType.durationMin}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      if (res.body.length > 0) {
+        workDate = key;
+        slots = res.body;
+        break;
+      }
+    }
+    expect(slots.length).toBeGreaterThan(0);
+  });
+
+  afterAll(async () => {
+    if (created.length) {
+      await prisma.inventoryUsage.deleteMany({ where: { appointmentId: { in: created } } });
+      await prisma.appointmentStatusHistory.deleteMany({ where: { appointmentId: { in: created } } });
+      await prisma.appointment.deleteMany({ where: { id: { in: created } } });
+    }
+    await app?.close();
+  });
+
+  const book = (body: Record<string, unknown>) =>
+    api().post('/v1/appointments').set('Authorization', `Bearer ${token}`).send({
+      patientId,
+      branchId,
+      clinicId,
+      doctorId,
+      ...body,
+    });
+
+  it('charges the clinic and doctor when nothing is administered', async () => {
+    const res = await book({
+      visitTypeId: plainVisitTypeId,
+      scheduledAt: slots[0].start,
+    }).expect(201);
+    created.push(res.body.id);
+
+    const plain = await prisma.visitType.findUniqueOrThrow({ where: { id: plainVisitTypeId } });
+    expect(Number(res.body.fee)).toBe(Number(plain.defaultFee ?? 0) + doctorFee);
+  });
+
+  it('adds the vaccine price and deducts the dose from stock', async () => {
+    const before = Number(
+      (await prisma.inventoryItem.findUniqueOrThrow({ where: { id: vaccine.id } })).quantity,
+    );
+
+    const res = await book({
+      visitTypeId: vaccineVisitTypeId,
+      scheduledAt: slots[2].start,
+      vaccines: [{ itemId: vaccine.id, quantity: 2 }],
+    }).expect(201);
+    created.push(res.body.id);
+
+    expect(Number(res.body.fee)).toBe(clinicFee + doctorFee + vaccinePrice * 2);
+    expect(res.body.vaccination).toContain(vaccine.name);
+
+    const after = Number(
+      (await prisma.inventoryItem.findUniqueOrThrow({ where: { id: vaccine.id } })).quantity,
+    );
+    expect(after).toBe(before - 2);
+
+    const ledger = await prisma.inventoryUsage.findMany({ where: { appointmentId: res.body.id } });
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0].movement).toBe('CONSUME');
+    expect(Number(ledger[0].balanceAfter)).toBe(after);
+  });
+
+  it('lets staff override the calculated total', async () => {
+    const res = await book({
+      visitTypeId: vaccineVisitTypeId,
+      scheduledAt: slots[4].start,
+      fee: 100,
+      vaccines: [{ itemId: vaccine.id, quantity: 1 }],
+    }).expect(201);
+    created.push(res.body.id);
+
+    expect(Number(res.body.fee)).toBe(100);
+  });
+
+  it('refuses vaccines on a visit type that does not administer them', async () => {
+    const res = await book({
+      visitTypeId: plainVisitTypeId,
+      scheduledAt: slots[6].start,
+      vaccines: [{ itemId: vaccine.id, quantity: 1 }],
+    }).expect(400);
+
+    expect(res.body.message).toMatch(/does not administer/i);
+  });
+
+  it('rejects an implausible quantity as invalid input', async () => {
+    await book({
+      visitTypeId: vaccineVisitTypeId,
+      scheduledAt: slots[8].start,
+      vaccines: [{ itemId: vaccine.id, quantity: 9999 }],
+    }).expect(400);
+  });
+
+  it('refuses more doses than are on the shelf, and takes none', async () => {
+    // The scarcest vaccine, so a plausible quantity can still exceed stock.
+    const scarce = await prisma.inventoryItem.findFirstOrThrow({
+      where: { providerId, category: { isVaccine: true }, unitPrice: { not: null } },
+      orderBy: { quantity: 'asc' },
+    });
+    const before = Number(scarce.quantity);
+    const asking = Math.min(10, before + 1);
+
+    const res = await book({
+      visitTypeId: vaccineVisitTypeId,
+      scheduledAt: slots[8].start,
+      vaccines: [{ itemId: scarce.id, quantity: asking }],
+    }).expect(409);
+
+    expect(res.body.message).toMatch(/stock/i);
+
+    const after = Number(
+      (await prisma.inventoryItem.findUniqueOrThrow({ where: { id: scarce.id } })).quantity,
+    );
+    expect(after).toBe(before);
+  });
+
+  it("refuses another provider's stock item", async () => {
+    const other = await prisma.provider.findUniqueOrThrow({ where: { slug: 'nile-medical' } });
+    const theirs = await prisma.inventoryItem.findFirstOrThrow({
+      where: { providerId: other.id, category: { isVaccine: true } },
+    });
+
+    await book({
+      visitTypeId: vaccineVisitTypeId,
+      scheduledAt: slots[10].start,
+      vaccines: [{ itemId: theirs.id, quantity: 1 }],
+    }).expect(404);
   });
 });

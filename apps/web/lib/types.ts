@@ -104,6 +104,15 @@ export interface Reference {
     nameAr: string | null;
     defaultFee: string | null;
     durationMin: number;
+    requiresVaccine: boolean;
+  }[];
+  vaccines: {
+    id: string;
+    name: string;
+    nameAr: string | null;
+    unit: string;
+    quantity: string;
+    unitPrice: string | null;
   }[];
   modules: { key: string; sortOrder: number; labelEn: string | null; labelAr: string | null }[];
 }

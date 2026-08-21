@@ -54,8 +54,20 @@ export async function createAppointmentAction(
   const visitTypeId = value('visitTypeId');
   if (visitTypeId) body.visitTypeId = visitTypeId;
 
-  const fee = value('fee');
-  if (fee) body.fee = Number(fee);
+  // An explicit override wins; otherwise the total the form calculated from
+  // clinic, doctor, and vaccine charges is what is billed.
+  const fee = value('fee') ?? value('computedFee');
+  if (fee && Number(fee) > 0) body.fee = Number(fee);
+
+  const vaccines = value('vaccines');
+  if (vaccines) {
+    try {
+      const parsed = JSON.parse(vaccines) as { itemId: string; quantity: number }[];
+      if (Array.isArray(parsed) && parsed.length > 0) body.vaccines = parsed;
+    } catch {
+      return { error: 'Could not read the selected vaccines.' };
+    }
+  }
 
   for (const field of [
     'medication',

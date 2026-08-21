@@ -1,5 +1,7 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -11,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { AppointmentStatus, DeliveryMode, TriagePriority } from '../../generated/prisma/enums';
 
@@ -62,6 +65,25 @@ export class CreateAppointmentDto {
 
   @IsOptional() @IsEnum(DeliveryMode)
   deliveryMode?: DeliveryMode;
+
+  /**
+   * Vaccines to administer at this visit, drawn from inventory. Each is
+   * charged at its unit price and deducted from stock.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => VaccineLineDto)
+  vaccines?: VaccineLineDto[];
+}
+
+export class VaccineLineDto {
+  @IsUUID()
+  itemId!: string;
+
+  @IsOptional() @IsInt() @Min(1) @Max(10) @Type(() => Number)
+  quantity?: number;
 }
 
 export class UpdateAppointmentDto {

@@ -12,7 +12,8 @@ export class ReferenceService {
   constructor(private readonly prisma: PrismaService) {}
 
   async forProvider(user: AuthUser) {
-    const [provider, branches, clinics, doctors, visitTypes, modules] = await Promise.all([
+    const [provider, branches, clinics, doctors, visitTypes, vaccines, modules] =
+      await Promise.all([
       this.prisma.provider.findUniqueOrThrow({
         where: { id: user.providerId },
         select: { id: true, name: true, nameAr: true, currency: true, locale: true, timezone: true },
@@ -42,7 +43,32 @@ export class ReferenceService {
       }),
       this.prisma.visitType.findMany({
         where: { providerId: user.providerId, isActive: true },
-        select: { id: true, name: true, nameAr: true, defaultFee: true, durationMin: true },
+        select: {
+          id: true,
+          name: true,
+          nameAr: true,
+          defaultFee: true,
+          durationMin: true,
+          requiresVaccine: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
+      // Vaccine stock, so the booking form can price and offer what is
+      // actually on the shelf rather than a static list.
+      this.prisma.inventoryItem.findMany({
+        where: {
+          providerId: user.providerId,
+          archivedAt: null,
+          category: { isVaccine: true, isActive: true },
+        },
+        select: {
+          id: true,
+          name: true,
+          nameAr: true,
+          unit: true,
+          quantity: true,
+          unitPrice: true,
+        },
         orderBy: { name: 'asc' },
       }),
       this.prisma.providerModule.findMany({
@@ -52,6 +78,6 @@ export class ReferenceService {
       }),
     ]);
 
-    return { provider, branches, clinics, doctors, visitTypes, modules };
+    return { provider, branches, clinics, doctors, visitTypes, vaccines, modules };
   }
 }

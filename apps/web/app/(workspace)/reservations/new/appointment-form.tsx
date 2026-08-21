@@ -30,6 +30,23 @@ interface Labels {
   chiefComplaint: string;
   priorities: { value: string; label: string }[];
   deliveryModes: { value: string; label: string }[];
+  vaccines: string;
+  vaccinesHint: string;
+  inStock: string;
+  outOfStock: string;
+  noVaccines: string;
+  feeSummary: string;
+  clinicCharge: string;
+  doctorCharge: string;
+  vaccineCharge: string;
+  totalDue: string;
+  overrideFee: string;
+  autoCalculated: string;
+  medication: string;
+  vaccination: string;
+  insurance: string;
+  insuranceExpiry: string;
+  notes: string;
 }
 
 export function AppointmentForm({
@@ -57,6 +74,8 @@ export function AppointmentForm({
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loadingSlots, startSlots] = useTransition();
   const slotRequest = useRef(0);
+  const [vaccineQty, setVaccineQty] = useState<Record<string, number>>({});
+  const [feeOverride, setFeeOverride] = useState('');
 
   // Clinics belong to a branch, and a doctor works in a clinic, so each
   // choice narrows the next rather than offering the provider's whole list.
@@ -70,6 +89,25 @@ export function AppointmentForm({
   );
   const visitType = reference.visitTypes.find((type) => type.id === visitTypeId);
   const duration = visitType?.durationMin ?? 30;
+  const doctor = reference.doctors.find((d) => d.id === doctorId);
+  const givesVaccines = visitType?.requiresVaccine ?? false;
+
+  // The charge is built from what has actually been chosen, so the total
+  // cannot drift from the appointment it belongs to.
+  const clinicFee = Number(visitType?.defaultFee ?? 0);
+  const doctorFee = Number(doctor?.consultationFee ?? 0);
+  const chosenVaccines = givesVaccines
+    ? reference.vaccines
+        .map((vaccine) => ({ vaccine, quantity: vaccineQty[vaccine.id] ?? 0 }))
+        .filter((line) => line.quantity > 0)
+    : [];
+  const vaccineFee = chosenVaccines.reduce(
+    (sum, line) => sum + Number(line.vaccine.unitPrice ?? 0) * line.quantity,
+    0,
+  );
+  const computedTotal = clinicFee + doctorFee + vaccineFee;
+  const currency = reference.provider.currency;
+  const money = (value: number) => `${value.toLocaleString()} ${currency}`;
 
   useEffect(() => {
     if (!clinics.some((clinic) => clinic.id === clinicId)) setClinicId(clinics[0]?.id ?? '');
@@ -78,6 +116,10 @@ export function AppointmentForm({
   useEffect(() => {
     if (!doctors.some((doctor) => doctor.id === doctorId)) setDoctorId(doctors[0]?.id ?? '');
   }, [doctors, doctorId]);
+
+  useEffect(() => {
+    if (!givesVaccines) setVaccineQty({});
+  }, [givesVaccines]);
 
   useEffect(() => {
     const timer = setTimeout(async () => setMatches(await searchPatientsAction(query)), 250);
@@ -106,6 +148,10 @@ export function AppointmentForm({
       <input type="hidden" name="branchId" value={branchId} />
       <input type="hidden" name="clinicId" value={clinicId} />
       <input type="hidden" name="doctorId" value={doctorId} />
+      {/* These four are React-controlled selects with no name of their own, so
+          their values have to be submitted explicitly. */}
+      <input type="hidden" name="visitTypeId" value={visitTypeId} />
+      <input type="hidden" name="computedFee" value={String(computedTotal)} />
 
       <section className="rounded-2xl border border-line bg-surface p-5">
         <h2 className="mb-3 font-semibold">1 · {labels.patient}</h2>
@@ -259,8 +305,95 @@ export function AppointmentForm({
         </div>
       </section>
 
+      {/* Clinical detail comes before the note, and the note before the money:
+          the total is only meaningful once everything that feeds it is set. */}
       <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="mb-3 font-semibold">4 · {labels.chiefComplaint}</h2>
+        <h2 className="mb-4 font-semibold">4 · Medication, vaccination &amp; insurance</h2>
+
+        {givesVaccines && (
+          <div className="mb-5">
+            <p className="text-sm font-medium">{labels.vaccines}</p>
+            <p className="mb-3 text-xs text-muted">{labels.vaccinesHint}</p>
+
+            {reference.vaccines.length === 0 ? (
+              <p className="rounded-lg bg-canvas px-4 py-3 text-sm text-muted">{labels.noVaccines}</p>
+            ) : (
+              <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                {reference.vaccines.map((vaccine) => {
+                  const available = Number(vaccine.quantity);
+                  const quantity = vaccineQty[vaccine.id] ?? 0;
+                  const depleted = available <= 0;
+
+                  return (
+                    <li
+                      key={vaccine.id}
+                      className={clsx(
+                        'flex flex-wrap items-center gap-3 px-4 py-3',
+                        quantity > 0 && 'bg-[color:var(--color-brand-soft)]',
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">{vaccine.name}</p>
+                        <p className="text-xs text-muted">
+                          {money(Number(vaccine.unitPrice ?? 0))} · {available} {vaccine.unit}{' '}
+                          {depleted ? labels.outOfStock : labels.inStock}
+                        </p>
+                      </div>
+
+                      {/* Stock caps the stepper, so a dose that cannot be given
+                          cannot be charged for either. */}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={quantity === 0}
+                          onClick={() =>
+                            setVaccineQty((current) => ({
+                              ...current,
+                              [vaccine.id]: Math.max(0, quantity - 1),
+                            }))
+                          }
+                          className="grid h-8 w-8 place-items-center rounded-lg border border-line text-lg leading-none disabled:opacity-40"
+                          aria-label={`Fewer ${vaccine.name}`}
+                        >
+                          −
+                        </button>
+                        <span className="w-7 text-center text-sm font-bold tabular-nums">{quantity}</span>
+                        <button
+                          type="button"
+                          disabled={depleted || quantity >= Math.min(available, 10)}
+                          onClick={() =>
+                            setVaccineQty((current) => ({ ...current, [vaccine.id]: quantity + 1 }))
+                          }
+                          className="grid h-8 w-8 place-items-center rounded-lg border border-line text-lg leading-none disabled:opacity-40"
+                          aria-label={`More ${vaccine.name}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <input type="hidden" name="vaccines" value={JSON.stringify(chosenVaccines.map((line) => ({ itemId: line.vaccine.id, quantity: line.quantity })))} />
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Text name="medication" label={labels.medication} />
+          {!givesVaccines && <Text name="vaccination" label={labels.vaccination} />}
+          <Text
+            name="insuranceProvider"
+            label={labels.insurance}
+            defaultValue={patient?.insuranceProvider ?? ''}
+          />
+          <Text name="insuranceExpiry" label={labels.insuranceExpiry} type="date" />
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-line bg-surface p-5">
+        <h2 className="mb-3 font-semibold">5 · {labels.notes}</h2>
         <textarea
           name="notes"
           rows={3}
@@ -269,21 +402,47 @@ export function AppointmentForm({
         />
       </section>
 
-      {/* Remaining fields stay folded away until they are relevant. */}
-      <details className="rounded-2xl border border-line bg-surface p-5">
-        <summary className="cursor-pointer font-semibold">
-          5 · Fees, medication, vaccination &amp; insurance
-        </summary>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Text name="fee" label={`${labels.fee} (${reference.provider.currency})`}
-            defaultValue={visitType?.defaultFee ?? ''} type="number" />
-          <Text name="medication" label="Medication" />
-          <Text name="vaccination" label="Vaccination" />
-          <Text name="insuranceProvider" label="Insurance"
-            defaultValue={patient?.insuranceProvider ?? ''} />
-          <Text name="insuranceExpiry" label="Insurance expiry" type="date" />
-        </div>
-      </details>
+      {/* The total sits last, once everything that feeds it has been chosen. */}
+      <section className="rounded-2xl border border-[color:var(--color-brand-ring)] bg-[color:var(--color-brand-soft)] p-5">
+        <h2 className="mb-4 font-semibold">6 · {labels.feeSummary}</h2>
+
+        <dl className="space-y-2 text-sm">
+          <Line label={labels.clinicCharge} note={visitType?.name} value={money(clinicFee)} />
+          <Line label={labels.doctorCharge} note={doctor?.fullName} value={money(doctorFee)} />
+          {chosenVaccines.map((line) => (
+            <Line
+              key={line.vaccine.id}
+              label={line.vaccine.name}
+              note={`${line.quantity} × ${money(Number(line.vaccine.unitPrice ?? 0))}`}
+              value={money(Number(line.vaccine.unitPrice ?? 0) * line.quantity)}
+            />
+          ))}
+
+          <div className="flex items-baseline justify-between border-t border-[color:var(--color-brand-ring)] pt-3">
+            <dt className="font-bold">{labels.totalDue}</dt>
+            <dd className="text-2xl font-bold tracking-tight text-[color:var(--color-brand-dark)]">
+              {money(feeOverride === '' ? computedTotal : Number(feeOverride))}
+            </dd>
+          </div>
+        </dl>
+
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-xs font-semibold text-[color:var(--color-brand-dark)]">
+            {labels.overrideFee}
+          </span>
+          <input
+            name="fee"
+            type="number"
+            min={0}
+            step="0.01"
+            value={feeOverride}
+            onChange={(event) => setFeeOverride(event.target.value)}
+            placeholder={String(computedTotal)}
+            className={`${field} max-w-48`}
+          />
+          <span className="mt-1 block text-xs text-muted">{labels.autoCalculated}</span>
+        </label>
+      </section>
 
       {result?.error && (
         <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -304,6 +463,18 @@ export function AppointmentForm({
         </a>
       </div>
     </form>
+  );
+}
+
+function Line({ label, note, value }: { label: string; note?: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="min-w-0">
+        <span className="font-medium">{label}</span>
+        {note && <span className="ms-1.5 text-xs text-muted">{note}</span>}
+      </dt>
+      <dd className="shrink-0 font-semibold tabular-nums">{value}</dd>
+    </div>
   );
 }
 

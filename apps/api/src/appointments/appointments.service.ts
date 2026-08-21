@@ -2,12 +2,13 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
-import { AppointmentStatus } from '../generated/prisma/enums';
+import { AppointmentStatus, InventoryMovement } from '../generated/prisma/enums';
 import { AvailabilityService, BLOCKING_STATUSES } from './availability.service';
 import { REINSTATING_STATUSES, canTransition } from './appointment-status';
 import { providerDayRange, toProviderDateKey, toProviderLocal } from './provider-time';
 import type {
   CancelAppointmentDto,
+  VaccineLineDto,
   ChangeStatusDto,
   CreateAppointmentDto,
   ListAppointmentsDto,
@@ -108,7 +109,7 @@ export class AppointmentsService {
       throw new BadRequestException('scheduledAt is not a valid date');
     }
 
-    const { visitType, durationMin, fee } = await this.resolveBooking(user, dto);
+    const { visitType, durationMin, fee, vaccineLines } = await this.resolveBooking(user, dto);
 
     await this.availability.assertBookable({
       providerId: user.providerId,
@@ -133,7 +134,10 @@ export class AppointmentsService {
           priority: dto.priority ?? undefined,
           deliveryMode: dto.deliveryMode ?? undefined,
           medication: dto.medication ?? null,
-          vaccination: dto.vaccination ?? null,
+          vaccination:
+            vaccineLines.length > 0
+              ? vaccineLines.map((line) => `${line.item.name} x${line.quantity}`).join(', ')
+              : (dto.vaccination ?? null),
           insuranceProvider: dto.insuranceProvider ?? null,
           insuranceExpiry: dto.insuranceExpiry ? new Date(dto.insuranceExpiry) : null,
           notes: dto.notes ?? null,
@@ -151,6 +155,28 @@ export class AppointmentsService {
         },
       });
 
+      // Stock moves in the same transaction as the booking: a vaccine that is
+      // charged for must also leave the shelf, or neither should happen.
+      for (const line of vaccineLines) {
+        const balanceAfter = Number(line.item.quantity) - line.quantity;
+        await tx.inventoryItem.update({
+          where: { id: line.item.id },
+          data: { quantity: balanceAfter },
+        });
+        await tx.inventoryUsage.create({
+          data: {
+            providerId: user.providerId,
+            itemId: line.item.id,
+            appointmentId: created.id,
+            movement: InventoryMovement.CONSUME,
+            quantity: line.quantity,
+            balanceAfter,
+            reason: `Administered at appointment`,
+            recordedById: user.userId,
+          },
+        });
+      }
+
       return created.id;
     });
 
@@ -160,7 +186,17 @@ export class AppointmentsService {
       action: 'appointment.created',
       entityType: 'appointment',
       entityId: appointmentId,
-      metadata: { scheduledAt: scheduledAt.toISOString(), doctorId: dto.doctorId },
+      metadata: {
+        scheduledAt: scheduledAt.toISOString(),
+        doctorId: dto.doctorId,
+        fee,
+        vaccines: vaccineLines.map((line) => ({
+          itemId: line.item.id,
+          name: line.item.name,
+          quantity: line.quantity,
+          unitPrice: Number(line.item.unitPrice ?? 0),
+        })),
+      },
     });
 
     return this.findOne(user, appointmentId);
@@ -479,8 +515,12 @@ export class AppointmentsService {
   private async resolveBooking(user: AuthUser, dto: CreateAppointmentDto) {
     await this.assertOwned(user, 'patient', dto.patientId, 'Patient');
     await this.assertOwned(user, 'branch', dto.branchId, 'Branch');
-    await this.assertOwned(user, 'doctor', dto.doctorId, 'Doctor');
     await this.assertClinicInBranch(user, dto.clinicId, dto.branchId);
+
+    const doctor = await this.prisma.doctor.findFirst({
+      where: { id: dto.doctorId, providerId: user.providerId },
+    });
+    if (!doctor) throw new NotFoundException('Doctor not found');
 
     let visitType = null;
     if (dto.visitTypeId) {
@@ -490,10 +530,63 @@ export class AppointmentsService {
       if (!visitType) throw new NotFoundException('Visit type not found');
     }
 
-    const durationMin = dto.durationMin ?? visitType?.durationMin ?? 30;
-    const fee = dto.fee ?? visitType?.defaultFee ?? null;
+    const vaccineLines = await this.resolveVaccines(user, visitType?.requiresVaccine ?? false, dto.vaccines);
 
-    return { visitType, durationMin, fee };
+    const durationMin = dto.durationMin ?? visitType?.durationMin ?? 30;
+
+    // The charge is itemised: what the clinic bills for the visit type, what
+    // the doctor charges, and anything administered. An explicit fee from the
+    // caller still wins, so staff can override for a one-off.
+    const clinicFee = Number(visitType?.defaultFee ?? 0);
+    const doctorFee = Number(doctor.consultationFee ?? 0);
+    const vaccineFee = vaccineLines.reduce(
+      (sum, line) => sum + Number(line.item.unitPrice ?? 0) * line.quantity,
+      0,
+    );
+
+    const computed = clinicFee + doctorFee + vaccineFee;
+    const fee = dto.fee ?? (computed > 0 ? computed : null);
+
+    return { visitType, durationMin, fee, vaccineLines };
+  }
+
+  /**
+   * Validates the chosen vaccines belong to this provider, are actually
+   * vaccine stock, and that enough is on the shelf. Refusing here keeps the
+   * ledger honest: nothing is charged that cannot be given.
+   */
+  private async resolveVaccines(
+    user: AuthUser,
+    allowed: boolean,
+    lines: VaccineLineDto[] | undefined,
+  ) {
+    if (!lines?.length) return [];
+
+    if (!allowed) {
+      throw new BadRequestException('This visit type does not administer vaccines.');
+    }
+
+    const resolved = [];
+    for (const line of lines) {
+      const item = await this.prisma.inventoryItem.findFirst({
+        where: {
+          id: line.itemId,
+          providerId: user.providerId,
+          archivedAt: null,
+          category: { isVaccine: true },
+        },
+      });
+      if (!item) throw new NotFoundException('Vaccine not found in inventory');
+
+      const quantity = line.quantity ?? 1;
+      if (Number(item.quantity) < quantity) {
+        throw new ConflictException(
+          `Not enough ${item.name} in stock: ${Number(item.quantity)} left.`,
+        );
+      }
+      resolved.push({ item, quantity });
+    }
+    return resolved;
   }
 
   private async assertOwned(

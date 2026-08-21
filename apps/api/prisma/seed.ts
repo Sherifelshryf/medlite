@@ -51,7 +51,7 @@ interface ProviderSpec {
     fee: number;
     room: string;
   }[];
-  visitTypes: { name: string; fee: number; duration: number }[];
+  visitTypes: { name: string; fee: number; duration: number; vaccine?: boolean }[];
   services: { name: string; fee: number }[];
   patients: {
     name: string;
@@ -64,7 +64,8 @@ interface ProviderSpec {
   }[];
   inventory: {
     category: string;
-    items: { name: string; unit: string; qty: number; location: string; sku: string }[];
+    isVaccine?: boolean;
+    items: { name: string; unit: string; qty: number; location: string; sku: string; price?: number }[];
   }[];
   packages: { name: string; price: number; validityDays: number; items: { service: string; qty: number }[] }[];
 }
@@ -90,7 +91,7 @@ const SPECS: ProviderSpec[] = [
       { name: 'Consultation', fee: 450, duration: 30 },
       { name: 'Follow-up', fee: 250, duration: 20 },
       { name: 'New visit', fee: 600, duration: 45 },
-      { name: 'Vaccination', fee: 300, duration: 15 },
+      { name: 'Vaccination', fee: 300, duration: 15, vaccine: true },
     ],
     services: [
       { name: 'Skin assessment', fee: 400 },
@@ -114,7 +115,14 @@ const SPECS: ProviderSpec[] = [
       },
       {
         category: 'Vaccines',
-        items: [{ name: 'MMR vaccine', unit: 'vial', qty: 8, location: 'Vaccine cold storage #1', sku: 'VAC-MMR-002' }],
+        isVaccine: true,
+        items: [
+          { name: 'MMR (measles, mumps, rubella)', unit: 'dose', qty: 24, location: 'Vaccine fridge #1', sku: 'VAC-MMR-001', price: 380 },
+          { name: 'Influenza (seasonal)', unit: 'dose', qty: 60, location: 'Vaccine fridge #1', sku: 'VAC-FLU-002', price: 220 },
+          { name: 'Hepatitis B', unit: 'dose', qty: 18, location: 'Vaccine fridge #2', sku: 'VAC-HEP-003', price: 450 },
+          { name: 'Tetanus booster', unit: 'dose', qty: 32, location: 'Vaccine fridge #2', sku: 'VAC-TET-004', price: 180 },
+          { name: 'Pneumococcal (PCV13)', unit: 'dose', qty: 6, location: 'Vaccine fridge #1', sku: 'VAC-PCV-005', price: 1250 },
+        ],
       },
     ],
     packages: [
@@ -147,6 +155,7 @@ const SPECS: ProviderSpec[] = [
       { name: 'Consultation', fee: 400, duration: 30 },
       { name: 'Follow-up', fee: 200, duration: 20 },
       { name: 'New visit', fee: 550, duration: 45 },
+      { name: 'Vaccination', fee: 250, duration: 15, vaccine: true },
     ],
     services: [
       { name: 'Dental cleaning', fee: 600 },
@@ -159,6 +168,14 @@ const SPECS: ProviderSpec[] = [
       { name: 'Mostafa Ibrahim', nameAr: 'مصطفى إبراهيم', mobile: '01098765432', age: 37, gender: 'Male', insurance: 'MetLife Egypt' },
     ],
     inventory: [
+      {
+        category: 'Vaccines',
+        isVaccine: true,
+        items: [
+          { name: 'Influenza (seasonal)', unit: 'dose', qty: 40, location: 'Vaccine fridge', sku: 'VAC-FLU-001', price: 200 },
+          { name: 'Tetanus booster', unit: 'dose', qty: 25, location: 'Vaccine fridge', sku: 'VAC-TET-002', price: 175 },
+        ],
+      },
       {
         category: 'Dental supplies',
         items: [
@@ -301,6 +318,9 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
             employmentType: d.employment,
             consultationFee: d.fee,
             room: d.room,
+            // Reassign on every run: without this a doctor keeps pointing at
+            // a clinic that may have been renamed or moved between branches.
+            clinicId: clinicIds.get(d.clinic) ?? null,
           },
         })
       : await prisma.doctor.create({
@@ -339,12 +359,13 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   for (const v of spec.visitTypes) {
     const vt = await prisma.visitType.upsert({
       where: { providerId_name: { providerId: provider.id, name: v.name } },
-      update: { defaultFee: v.fee, durationMin: v.duration },
+      update: { defaultFee: v.fee, durationMin: v.duration, requiresVaccine: v.vaccine ?? false },
       create: {
         providerId: provider.id,
         name: v.name,
         defaultFee: v.fee,
         durationMin: v.duration,
+        requiresVaccine: v.vaccine ?? false,
       },
     });
     visitTypeIds.push(vt.id);
@@ -421,13 +442,18 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   for (const c of spec.inventory) {
     const category = await prisma.inventoryCategory.upsert({
       where: { providerId_name: { providerId: provider.id, name: c.category } },
-      update: {},
-      create: { providerId: provider.id, name: c.category },
+      update: { isVaccine: c.isVaccine ?? false },
+      create: { providerId: provider.id, name: c.category, isVaccine: c.isVaccine ?? false },
     });
     for (const item of c.items) {
       await prisma.inventoryItem.upsert({
         where: { providerId_name: { providerId: provider.id, name: item.name } },
-        update: { quantity: item.qty, location: item.location, sku: item.sku },
+        update: {
+          quantity: item.qty,
+          location: item.location,
+          sku: item.sku,
+          unitPrice: item.price ?? null,
+        },
         create: {
           providerId: provider.id,
           categoryId: category.id,
@@ -437,6 +463,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
           quantity: item.qty,
           location: item.location,
           sku: item.sku,
+          unitPrice: item.price ?? null,
           reorderLevel: 15,
         },
       });

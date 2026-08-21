@@ -41,6 +41,23 @@ export default async function NewAppointmentPage() {
               value,
               label: label[locale],
             })),
+            vaccines: t.vaccines,
+            vaccinesHint: t.vaccinesHint,
+            inStock: t.inStock,
+            outOfStock: t.outOfStock,
+            noVaccines: t.noVaccines,
+            feeSummary: t.feeSummary,
+            clinicCharge: t.clinicCharge,
+            doctorCharge: t.doctorCharge,
+            vaccineCharge: t.vaccineCharge,
+            totalDue: t.totalDue,
+            overrideFee: t.overrideFee,
+            autoCalculated: t.autoCalculated,
+            medication: 'Medication',
+            vaccination: 'Vaccination',
+            insurance: t.insurance,
+            insuranceExpiry: t.insuranceExpiry,
+            notes: t.chiefComplaint,
           }}
         />
       </main>
