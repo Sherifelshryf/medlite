@@ -212,6 +212,7 @@ export const DICTIONARY = {
     quantity: 'Quantity',
     save: 'Save',
     cancel2: 'Cancel',
+    notPermitted: 'You do not have access to this section',
 
   },
   ar: {
@@ -420,6 +421,7 @@ export const DICTIONARY = {
     quantity: 'الكمية',
     save: 'حفظ',
     cancel2: 'إلغاء',
+    notPermitted: 'ليس لديك صلاحية لهذا القسم',
 
   },
 } as const;

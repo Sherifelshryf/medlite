@@ -59,7 +59,7 @@ export default async function ReservationsPage({
         title={t.reservations}
         subtitle={`${list.total} ${t.appointments} · ${date}`}
         action={
-          <Link
+          <Link prefetch={false}
             href="/reservations/new"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
           >
@@ -115,7 +115,7 @@ export default async function ReservationsPage({
                         }
                       >
                         <td className="px-4 py-3 align-top">
-                          <Link
+                          <Link prefetch={false}
                             href={`/reservations?date=${date}&selected=${appointment.id}`}
                             scroll={false}
                             className="block font-bold whitespace-nowrap tabular-nums"
@@ -128,7 +128,7 @@ export default async function ReservationsPage({
                         </td>
 
                         <td className="px-4 py-3 align-top">
-                          <Link
+                          <Link prefetch={false}
                             href={`/reservations?date=${date}&selected=${appointment.id}`}
                             scroll={false}
                             className="flex items-start gap-2.5"

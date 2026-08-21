@@ -1,6 +1,7 @@
 /** Authentication behaviour: credentials, token rotation, and reset flow. */
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { getOptionsToken } from '@nestjs/throttler';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -195,5 +196,31 @@ describe('Authentication (e2e)', () => {
       .expect(200);
     const after = await prisma.auditLog.count({ where: { action: 'auth.login' } });
     expect(after).toBeGreaterThan(before);
+  });
+
+  /**
+   * Regression: this module once registered a second named throttler for the
+   * auth routes. Every named throttler in this library applies to every route,
+   * so the whole API was silently capped at the login rate. Auth endpoints
+   * must override the single global limiter, not add another one.
+   */
+  it('registers exactly one global rate limiter', async () => {
+    const throttlers = app.get<{ name?: string }[]>(getOptionsToken());
+    expect(throttlers).toHaveLength(1);
+    expect(throttlers[0].name).toBe('default');
+  });
+
+  it('does not throttle a signed-in session doing ordinary work', async () => {
+    const session = await request(app.getHttpServer())
+      .post('/v1/auth/login')
+      .send({ email: EMAIL, password: PASSWORD })
+      .expect(200);
+
+    for (let i = 0; i < 25; i += 1) {
+      await request(app.getHttpServer())
+        .get('/v1/patients?pageSize=1')
+        .set('Authorization', `Bearer ${session.body.accessToken}`)
+        .expect(200);
+    }
   });
 });

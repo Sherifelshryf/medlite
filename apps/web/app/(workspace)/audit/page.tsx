@@ -1,9 +1,10 @@
 import { api } from '@/lib/api';
-import { getReference, getTimezone } from '@/lib/format';
+import { getMe, getReference, getTimezone } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
 import { Icon } from '@/components/icons';
 import { Card, Code, EmptyState, PageHeaderCard } from '@/components/ui';
+import { NoAccess } from '@/components/no-access';
 import { AuditFilters } from './filters';
 
 export const dynamic = 'force-dynamic';
@@ -46,6 +47,11 @@ export default async function AuditPage({
 
   const query = new URLSearchParams({ pageSize: '60' });
   if (params.entityType) query.set('entityType', params.entityType);
+
+  const me = await getMe();
+  if (!me.permissions.includes('audit:view')) {
+    return <NoAccess title={t.auditTrail} message={t.notPermitted} />;
+  }
 
   const [reference, log] = await Promise.all([
     getReference(),

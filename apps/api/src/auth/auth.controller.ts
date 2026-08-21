@@ -25,7 +25,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  @Throttle({ auth: { limit: throttleLimits.login(), ttl: 60_000 } })
+  @Throttle({ default: { limit: throttleLimits.login(), ttl: 60_000 } })
   login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.auth.login(dto.email, dto.password, contextOf(req));
   }
@@ -33,7 +33,7 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(200)
-  @Throttle({ auth: { limit: throttleLimits.refresh(), ttl: 60_000 } })
+  @Throttle({ default: { limit: throttleLimits.refresh(), ttl: 60_000 } })
   refresh(@Body() dto: RefreshDto, @Req() req: Request) {
     return this.auth.refresh(dto.refreshToken, contextOf(req));
   }
@@ -58,7 +58,7 @@ export class AuthController {
   @Public()
   @Post('password-reset/request')
   @HttpCode(202)
-  @Throttle({ auth: { limit: throttleLimits.passwordReset(), ttl: 300_000 } })
+  @Throttle({ default: { limit: throttleLimits.passwordReset(), ttl: 300_000 } })
   async requestPasswordReset(@Body() dto: RequestPasswordResetDto, @Req() req: Request) {
     const token = await this.auth.requestPasswordReset(dto.email, contextOf(req));
     const body: { message: string; resetToken?: string } = {
@@ -71,7 +71,7 @@ export class AuthController {
   @Public()
   @Post('password-reset/confirm')
   @HttpCode(204)
-  @Throttle({ auth: { limit: throttleLimits.passwordReset(), ttl: 300_000 } })
+  @Throttle({ default: { limit: throttleLimits.passwordReset(), ttl: 300_000 } })
   async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request): Promise<void> {
     await this.auth.resetPassword(dto.token, dto.password, contextOf(req));
   }

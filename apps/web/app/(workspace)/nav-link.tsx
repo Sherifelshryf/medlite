@@ -20,7 +20,11 @@ export function NavLink({
   const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
 
   return (
+    // Prefetch is off across the workspace: these routes are all
+    // server-rendered per request, so prefetching one costs a full render
+    // and several API calls for a page the user may never open.
     <Link
+      prefetch={false}
       href={href}
       aria-current={active ? 'page' : undefined}
       className={clsx(

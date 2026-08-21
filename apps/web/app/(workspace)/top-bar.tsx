@@ -24,7 +24,7 @@ export function TopBar({
 }) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface px-4">
-      <Link href="/" className="flex w-56 shrink-0 items-center gap-2.5">
+      <Link prefetch={false} href="/" className="flex w-56 shrink-0 items-center gap-2.5">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-[color:var(--color-brand-light)] to-[color:var(--color-brand-dark)] text-white">
           <Icon name="pulse" className="h-5 w-5" />
         </span>
@@ -52,7 +52,7 @@ export function TopBar({
 
       <div className="ms-auto flex items-center gap-2">
         {canBook && (
-          <Link
+          <Link prefetch={false}
             href="/reservations/new"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
           >
@@ -62,7 +62,7 @@ export function TopBar({
         )}
 
         {canRegister && (
-          <Link
+          <Link prefetch={false}
             href="/patients/new"
             className="hidden items-center gap-1.5 rounded-lg border border-line px-3.5 py-2 text-sm font-semibold transition hover:bg-subtle md:inline-flex"
           >
@@ -86,7 +86,7 @@ export function TopBar({
           {roleLabel}
         </span>
 
-        <Link
+        <Link prefetch={false}
           href="/reservations?status=WAITING"
           aria-label={`${alertCount} ${t.alerts}`}
           className="relative grid h-9 w-9 place-items-center rounded-lg border border-line text-muted transition hover:bg-subtle"

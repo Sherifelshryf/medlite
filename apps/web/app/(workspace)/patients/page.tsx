@@ -79,7 +79,7 @@ export default async function PatientsPage({
         subtitle={`${list.total} ${t.patients.toLowerCase()}`}
         action={
           canCreate ? (
-            <Link
+            <Link prefetch={false}
               href="/patients/new"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
             >
@@ -108,7 +108,7 @@ export default async function PatientsPage({
                 const active = patient.id === selectedId;
                 return (
                   <li key={patient.id}>
-                    <Link
+                    <Link prefetch={false}
                       href={`/patients?${params.q ? `q=${encodeURIComponent(params.q)}&` : ''}selected=${patient.id}`}
                       scroll={false}
                       className={`flex items-center gap-3 rounded-lg border p-3 transition ${

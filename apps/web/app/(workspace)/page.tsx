@@ -83,7 +83,7 @@ export default async function DashboardPage() {
           </span>
         }
         action={
-          <Link
+          <Link prefetch={false}
             href="/reservations/new"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
           >
@@ -136,7 +136,7 @@ export default async function DashboardPage() {
               title={t.liveQueue}
               subtitle={`${summary.waiting} ${t.waitingForConsultation} · ${summary.inClinic} ${t.currentlyInConsultation}`}
               action={
-                <Link
+                <Link prefetch={false}
                   href="/reservations"
                   className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--color-brand)] hover:underline"
                 >
@@ -162,7 +162,7 @@ export default async function DashboardPage() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Link
+                        <Link prefetch={false}
                           href={`/patients?selected=${appointment.patient.id}`}
                           className="truncate text-sm font-semibold hover:underline"
                         >
@@ -306,7 +306,7 @@ function Alert({
         <div className="min-w-0 flex-1">
           <p className={`text-sm font-bold ${text}`}>{title}</p>
           {body && <p className="mt-0.5 truncate text-xs text-body">{body}</p>}
-          <Link href={href} className={`mt-1.5 inline-block text-xs font-bold hover:underline ${text}`}>
+          <Link prefetch={false} href={href} className={`mt-1.5 inline-block text-xs font-bold hover:underline ${text}`}>
             {cta} →
           </Link>
         </div>

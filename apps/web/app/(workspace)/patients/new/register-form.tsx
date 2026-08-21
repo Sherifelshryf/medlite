@@ -29,7 +29,7 @@ export function RegisterPatientForm({
       )}
 
       <div className="flex items-center justify-end gap-3 border-t border-line pt-4">
-        <Link href={cancelHref} className="rounded-lg px-4 py-2.5 text-sm font-semibold text-muted hover:text-ink">
+        <Link prefetch={false} href={cancelHref} className="rounded-lg px-4 py-2.5 text-sm font-semibold text-muted hover:text-ink">
           Cancel
         </Link>
         <button

@@ -21,11 +21,12 @@ import { ReferenceModule } from './reference/reference.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    // Limits are env-tunable so the e2e suite can log in repeatedly without
-    // tripping the production-strength auth limiter.
+    // A single global limiter. Named throttlers in this library all apply to
+    // every route, so defining a second strict one here would silently cap the
+    // whole API at the login rate; the auth endpoints override this one
+    // instead, per route.
     ThrottlerModule.forRoot([
       { name: 'default', ttl: 60_000, limit: throttleLimits.default() },
-      { name: 'auth', ttl: 60_000, limit: throttleLimits.login() },
     ]),
     JwtModule.register({ global: true }),
     PrismaModule,

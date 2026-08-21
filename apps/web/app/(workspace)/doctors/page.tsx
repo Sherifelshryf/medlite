@@ -125,7 +125,7 @@ export default async function DoctorsPage({
                   </span>
                 </div>
 
-                <Link
+                <Link prefetch={false}
                   href={`/reservations/new?doctorId=${doctor.id}`}
                   className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg border border-line py-2.5 text-sm font-semibold transition hover:bg-subtle"
                 >

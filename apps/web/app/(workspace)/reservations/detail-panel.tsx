@@ -77,7 +77,7 @@ export function DetailPanel({
       />
 
       <div className="space-y-4 p-5">
-        <Link
+        <Link prefetch={false}
           href={`/patients?selected=${appointment.patient.id}`}
           className="inline-flex items-center gap-2 text-xs font-bold text-[color:var(--color-brand)] hover:underline"
         >
