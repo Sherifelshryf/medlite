@@ -5,7 +5,7 @@ import type { AuthUser } from '../common/types/auth-user';
 import { AppointmentStatus } from '../generated/prisma/enums';
 import { AvailabilityService, BLOCKING_STATUSES } from './availability.service';
 import { REINSTATING_STATUSES, canTransition } from './appointment-status';
-import { providerDayRange, toProviderDateKey } from './provider-time';
+import { providerDayRange, toProviderDateKey, toProviderLocal } from './provider-time';
 import type {
   CancelAppointmentDto,
   ChangeStatusDto,
@@ -318,18 +318,28 @@ export class AppointmentsService {
       ...(branchId && { branchId }),
     };
 
-    const [grouped, byDoctor, clinicCount, occupiedClinics] = await Promise.all([
-      this.prisma.appointment.groupBy({ by: ['status'], where, _count: { _all: true } }),
-      this.prisma.appointment.groupBy({ by: ['doctorId'], where, _count: { _all: true } }),
-      this.prisma.clinic.count({
-        where: { providerId: user.providerId, isActive: true, ...(branchId && { branchId }) },
-      }),
-      this.prisma.appointment.findMany({
-        where: { ...where, status: AppointmentStatus.IN_CLINIC },
-        select: { clinicId: true },
-        distinct: ['clinicId'],
-      }),
-    ]);
+    const [grouped, byDoctor, clinicCount, occupiedClinics, revenue, dayAppointments] =
+      await Promise.all([
+        this.prisma.appointment.groupBy({ by: ['status'], where, _count: { _all: true } }),
+        this.prisma.appointment.groupBy({ by: ['doctorId'], where, _count: { _all: true } }),
+        this.prisma.clinic.count({
+          where: { providerId: user.providerId, isActive: true, ...(branchId && { branchId }) },
+        }),
+        this.prisma.appointment.findMany({
+          where: { ...where, status: AppointmentStatus.IN_CLINIC },
+          select: { clinicId: true },
+          distinct: ['clinicId'],
+        }),
+        // Money actually collected: only visits that happened.
+        this.prisma.appointment.aggregate({
+          where: { ...where, status: AppointmentStatus.DONE },
+          _sum: { fee: true },
+        }),
+        this.prisma.appointment.findMany({
+          where,
+          select: { id: true, scheduledAt: true },
+        }),
+      ]);
 
     const countOf = (status: AppointmentStatus): number =>
       grouped.find((row) => row.status === status)?._count._all ?? 0;
@@ -343,6 +353,28 @@ export class AppointmentsService {
       where: { id: { in: doctorIds }, providerId: user.providerId },
       select: { id: true, fullName: true, specialty: true },
     });
+
+    const [patientsTotal, patientsThisMonth, waitTimes] = await Promise.all([
+      this.prisma.patient.count({ where: { providerId: user.providerId, isActive: true } }),
+      this.prisma.patient.count({
+        where: {
+          providerId: user.providerId,
+          isActive: true,
+          createdAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
+        },
+      }),
+      // Real waiting time, measured from the status history rather than
+      // estimated: how long between checking in and being seen.
+      this.prisma.appointmentStatusHistory.findMany({
+        where: {
+          providerId: user.providerId,
+          appointmentId: { in: dayAppointments.map((a) => a.id) },
+          toStatus: { in: [AppointmentStatus.WAITING, AppointmentStatus.IN_CLINIC] },
+        },
+        select: { appointmentId: true, toStatus: true, changedAt: true },
+        orderBy: { changedAt: 'asc' },
+      }),
+    ]);
 
     return {
       date: dateKey,
@@ -358,6 +390,11 @@ export class AppointmentsService {
       freeRooms: Math.max(clinicCount - occupiedClinics.length, 0),
       totalRooms: clinicCount,
       remaining: total - done - cancelled - countOf(AppointmentStatus.NO_SHOW),
+      revenue: Number(revenue._sum.fee ?? 0),
+      patientsTotal,
+      patientsThisMonth,
+      peakHour: this.peakHour(dayAppointments, await this.timezoneOf(user.providerId)),
+      averageWaitMin: this.averageWait(waitTimes),
       doctorActivity: byDoctor
         .map((row) => ({
           doctor: doctors.find((d) => d.id === row.doctorId) ?? null,
@@ -366,6 +403,60 @@ export class AppointmentsService {
         .filter((row) => row.doctor !== null)
         .sort((a, b) => b.appointments - a.appointments),
     };
+  }
+
+  /** The busiest two-hour window of the day, or null when there is no data. */
+  private peakHour(
+    appointments: { scheduledAt: Date }[],
+    timeZone: string,
+  ): { from: string; to: string; count: number } | null {
+    if (appointments.length === 0) return null;
+
+    const perHour = new Map<number, number>();
+    for (const appointment of appointments) {
+      const hour = Math.floor(toProviderLocal(appointment.scheduledAt, timeZone).minutes / 60);
+      perHour.set(hour, (perHour.get(hour) ?? 0) + 1);
+    }
+
+    let bestHour = 0;
+    let bestCount = -1;
+    for (const [hour, count] of perHour) {
+      if (count > bestCount) {
+        bestHour = hour;
+        bestCount = count;
+      }
+    }
+
+    const pad = (h: number) => `${String(h).padStart(2, '0')}:00`;
+    return { from: pad(bestHour), to: pad((bestHour + 2) % 24), count: bestCount };
+  }
+
+  /**
+   * Mean minutes between a patient being marked waiting and being taken in.
+   * Returns null rather than zero when nothing has been through that pair
+   * today, so the dashboard can say "no data" instead of claiming a 0-minute
+   * wait.
+   */
+  private averageWait(
+    history: { appointmentId: string; toStatus: AppointmentStatus; changedAt: Date }[],
+  ): number | null {
+    const waitingAt = new Map<string, Date>();
+    const durations: number[] = [];
+
+    for (const entry of history) {
+      if (entry.toStatus === AppointmentStatus.WAITING) {
+        waitingAt.set(entry.appointmentId, entry.changedAt);
+      } else if (entry.toStatus === AppointmentStatus.IN_CLINIC) {
+        const started = waitingAt.get(entry.appointmentId);
+        if (started) {
+          durations.push((entry.changedAt.getTime() - started.getTime()) / 60_000);
+          waitingAt.delete(entry.appointmentId);
+        }
+      }
+    }
+
+    if (durations.length === 0) return null;
+    return Math.round(durations.reduce((a, b) => a + b, 0) / durations.length);
   }
 
   freeSlots(user: AuthUser, doctorId: string, date: string, durationMin: number) {

@@ -1,196 +1,293 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
+import { formatTime, getReference, getTimezone, providerToday } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
-import { dict } from '@/lib/i18n';
-import { formatTime, getTimezone, providerToday } from '@/lib/format';
-import type { Appointment, DaySummary, Paged, PatientSummary } from '@/lib/types';
-import { Avatar, EmptyState, Panel, StatusBadge } from '@/components/ui';
-import { PageHeader } from './page-header';
+import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
+import type { Appointment, DaySummary, DoctorRow, Paged, PatientSummary } from '@/lib/types';
+import { Icon } from '@/components/icons';
+import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatCard, StatusPill } from '@/components/ui';
+import { QueueAction } from './queue-actions';
 
 export const dynamic = 'force-dynamic';
+
+const DOCTOR_STATUS_STYLE: Record<string, string> = {
+  IN_SESSION: 'bg-[color:var(--color-info-soft)] text-[color:var(--color-info)]',
+  AVAILABLE: 'bg-[color:var(--color-brand-soft)] text-[color:var(--color-brand)]',
+  ON_BREAK: 'bg-[color:var(--color-warn-soft)] text-[color:var(--color-warn)]',
+  OFF_DUTY: 'bg-slate-100 text-slate-500',
+};
 
 export default async function DashboardPage() {
   const locale = await readLocale();
   const t = dict(locale);
-
   const timeZone = await getTimezone();
-  const [summary, today, patients] = await Promise.all([
+  const today = providerToday(timeZone);
+
+  const [reference, summary, day, patients, doctors] = await Promise.all([
+    getReference(),
     api<DaySummary>('/appointments/summary'),
-    api<Paged<Appointment>>(`/appointments?date=${providerToday(timeZone)}&pageSize=8`),
+    api<Paged<Appointment>>(`/appointments?date=${today}&pageSize=50`),
     api<Paged<PatientSummary>>('/patients?pageSize=100'),
+    api<DoctorRow[]>('/doctors').catch(() => [] as DoctorRow[]),
   ]);
 
-  // Insurance expiry is one of the alerts the brief calls for on the dashboard.
+  // The queue is the day's live work: everyone not yet finished or cancelled.
+  const queue = day.items.filter((a) => ['WAITING', 'IN_CLINIC', 'SCHEDULED'].includes(a.status));
+  const onDuty = doctors.filter((d) => d.status !== 'OFF_DUTY');
+  const availableNow = doctors.filter((d) => d.status === 'AVAILABLE');
+
   const soon = Date.now() + 30 * 86_400_000;
   const expiring = patients.items.filter(
     (p) => p.insuranceExpiry && new Date(p.insuranceExpiry).getTime() < soon,
   );
 
-  const stats = [
-    { label: t.total, value: summary.total, tone: 'text-ink' },
-    { label: t.waiting, value: summary.waiting, tone: 'text-[color:var(--color-status-waiting)]' },
-    { label: t.inClinic, value: summary.inClinic, tone: 'text-[color:var(--color-status-clinic)]' },
-    { label: t.done, value: summary.done, tone: 'text-[color:var(--color-status-done)]' },
-    { label: t.cancelled, value: summary.cancelled, tone: 'text-[color:var(--color-status-cancelled)]' },
-    { label: t.freeRooms, value: `${summary.freeRooms}/${summary.totalRooms}`, tone: 'text-ink' },
-  ];
-
   const progress = summary.total ? Math.round((summary.done / summary.total) * 100) : 0;
+  const currency = reference.provider.currency;
+  const labels = { checkIn: t.checkIn, startVisit: t.startVisit, complete: t.complete };
+
+  const dateLabel = new Date(`${today}T12:00:00Z`).toLocaleDateString(
+    locale === 'ar' ? 'ar-EG' : 'en-GB',
+    { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' },
+  );
 
   return (
-    <>
-      <PageHeader
-        title={t.dashboard}
-        context={summary.date}
+    <main className="space-y-4 p-4 lg:p-6">
+      <PageHeaderCard
+        title={reference.provider.name}
+        subtitle={t.todayAtAGlance}
+        chip={
+          <span className="flex flex-wrap items-center gap-2">
+            <Code>{reference.provider.timezone}</Code>
+            <span className="text-xs font-medium text-muted">{dateLabel}</span>
+          </span>
+        }
         action={
           <Link
             href="/reservations/new"
-            className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
           >
-            + {t.newAppointment}
+            <Icon name="plus" className="h-4 w-4" />
+            {t.newAppointment}
           </Link>
         }
       />
 
-      <main className="space-y-5 p-6">
-        <section>
-          <p className="mb-3 text-xs font-medium tracking-wide text-muted uppercase">
-            {t.todayAtAGlance}
-          </p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-            {stats.map((stat) => (
-              <article key={stat.label} className="rounded-xl border border-line bg-surface p-4">
-                <p className={`text-2xl font-semibold tracking-tight ${stat.tone}`}>{stat.value}</p>
-                <p className="mt-1 text-sm text-muted">{stat.label}</p>
-              </article>
-            ))}
-          </div>
-        </section>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          icon="calendar"
+          label={t.todaysAppointments2}
+          value={summary.total}
+          note={`${summary.done} ${t.completedToday}`}
+          noteTone="brand"
+          progress={progress}
+        />
+        <StatCard
+          icon="users"
+          iconTone="info"
+          label={t.registeredPatients}
+          value={summary.patientsTotal}
+          note={`+${summary.patientsThisMonth} ${t.thisMonth}`}
+          noteTone="info"
+        />
+        <StatCard
+          icon="stethoscope"
+          iconTone="violet"
+          label={t.onDutyDoctors}
+          value={`${onDuty.length}/${doctors.length}`}
+          note={`${availableNow.length} ${t.available}`}
+          noteTone="muted"
+        />
+        <StatCard
+          icon="wallet"
+          label={t.todaysRevenue}
+          value={summary.revenue.toLocaleString()}
+          unit={currency}
+          note={t.collected}
+          noteTone="brand"
+        />
+      </section>
 
-        <div className="grid gap-5 xl:grid-cols-[1.7fr_1fr]">
-          <Panel
-            title={t.todaysAppointments}
-            subtitle={`${summary.total} ${t.appointments}`}
-            action={
-              <Link href="/reservations" className="text-sm font-medium text-brand hover:underline">
-                {t.reservations} →
-              </Link>
-            }
-          >
-            {today.items.length === 0 ? (
-              <EmptyState message={t.noResults} />
+      <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader
+              icon="clock"
+              title={t.liveQueue}
+              subtitle={`${summary.waiting} ${t.waitingForConsultation} · ${summary.inClinic} ${t.currentlyInConsultation}`}
+              action={
+                <Link
+                  href="/reservations"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--color-brand)] hover:underline"
+                >
+                  {t.viewAll}
+                  <Icon name="arrow" className="h-3 w-3" />
+                </Link>
+              }
+            />
+
+            {queue.length === 0 ? (
+              <EmptyState
+                message={summary.total === 0 ? t.clinicClosed : t.noQueue}
+                hint={summary.total === 0 ? t.nextWorkingDay : undefined}
+              />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-line text-start text-xs tracking-wide text-muted uppercase">
-                      <th className="px-5 py-2.5 text-start font-medium">{t.time}</th>
-                      <th className="px-5 py-2.5 text-start font-medium">{t.patient}</th>
-                      <th className="px-5 py-2.5 text-start font-medium">{t.doctor}</th>
-                      <th className="px-5 py-2.5 text-start font-medium">{t.visitType}</th>
-                      <th className="px-5 py-2.5 text-start font-medium">{t.status}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {today.items.map((appointment) => (
-                      <tr key={appointment.id} className="border-b border-line last:border-0">
-                        <td className="px-5 py-3 font-medium tabular-nums">
-                          {formatTime(appointment.scheduledAt, timeZone, locale)}
-                        </td>
-                        <td className="px-5 py-3">
-                          <div className="flex items-center gap-2.5">
-                            <Avatar name={appointment.patient.fullName} />
-                            <div className="min-w-0">
-                              <p className="truncate font-medium">{appointment.patient.fullName}</p>
-                              <p className="truncate text-xs text-muted">{appointment.patient.mobile}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-5 py-3">
-                          <p className="font-medium">{appointment.doctor.fullName}</p>
-                          <p className="text-xs text-muted">{appointment.clinic.name}</p>
-                        </td>
-                        <td className="px-5 py-3 text-muted">{appointment.visitType?.name ?? '—'}</td>
-                        <td className="px-5 py-3">
-                          <StatusBadge status={appointment.status} locale={locale} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
-
-          <div className="space-y-5">
-            <Panel title={t.dailyInsights}>
-              <div className="p-5">
-                <div className="flex items-end justify-between">
-                  <p className="text-3xl font-semibold tracking-tight">
-                    {summary.done}
-                    <span className="text-base font-normal text-muted">
-                      {' '}
-                      {t.of} {summary.total}
+              <ul className="divide-y divide-line">
+                {queue.map((appointment) => (
+                  <li key={appointment.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                    <span className="w-14 shrink-0 text-sm font-bold tabular-nums">
+                      {formatTime(appointment.scheduledAt, timeZone, locale)}
                     </span>
-                  </p>
-                  <p className="text-sm text-muted">{progress}%</p>
-                </div>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-canvas">
-                  <div className="h-full rounded-full bg-brand" style={{ width: `${progress}%` }} />
-                </div>
-                <dl className="mt-4 space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <dt className="text-muted">{t.completed}</dt>
-                    <dd className="font-medium">{summary.done}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-muted">{t.remaining}</dt>
-                    <dd className="font-medium">{summary.remaining}</dd>
-                  </div>
-                </dl>
-              </div>
-            </Panel>
+                    <Avatar name={appointment.patient.fullName} />
 
-            <Panel title={t.doctorActivity}>
-              {summary.doctorActivity.length === 0 ? (
-                <EmptyState message={t.noResults} />
-              ) : (
-                <ul className="divide-y divide-line">
-                  {summary.doctorActivity.map((row) => (
-                    <li key={row.doctor.id} className="flex items-center gap-3 px-5 py-3">
-                      <Avatar name={row.doctor.fullName} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{row.doctor.fullName}</p>
-                        <p className="truncate text-xs text-muted">{row.doctor.specialty ?? '—'}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/patients?selected=${appointment.patient.id}`}
+                          className="truncate text-sm font-semibold hover:underline"
+                        >
+                          {appointment.patient.fullName}
+                        </Link>
+                        <Code>{appointment.patient.code}</Code>
                       </div>
-                      <span className="text-sm font-semibold tabular-nums">{row.appointments}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
-          </div>
+                      <p className="truncate text-xs text-muted">
+                        {appointment.doctor.fullName} · {appointment.clinic.name}
+                        {appointment.visitType ? ` · ${appointment.visitType.name}` : ''}
+                      </p>
+                    </div>
+
+                    <StatusPill status={appointment.status} locale={locale} />
+                    <QueueAction id={appointment.id} status={appointment.status} labels={labels} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <MiniStat
+              label={t.peakClinicHour}
+              value={summary.peakHour ? `${summary.peakHour.from}–${summary.peakHour.to}` : t.noData}
+              note={summary.peakHour ? `${summary.peakHour.count} ${t.appointments}` : undefined}
+            />
+            <MiniStat
+              label={t.avgWaitTime}
+              value={summary.averageWaitMin === null ? t.noData : `${summary.averageWaitMin} ${t.minutes}`}
+            />
+            <MiniStat
+              label={t.roomsInUse}
+              value={`${summary.totalRooms - summary.freeRooms}/${summary.totalRooms}`}
+              note={`${summary.freeRooms} ${t.freeRooms.toLowerCase()}`}
+            />
+            <MiniStat label={t.completionRate} value={`${progress}%`} note={`${summary.remaining} ${t.remaining.toLowerCase()}`} />
+          </section>
         </div>
 
-        {expiring.length > 0 && (
-          <section className="flex flex-wrap items-center gap-4 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-amber-200 font-bold text-amber-900">
-              !
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="font-medium text-amber-900">
-                {expiring.length} {t.insuranceExpiring}
-              </p>
+        <div className="space-y-4">
+          <Card>
+            <CardHeader icon="stethoscope" title={t.doctorRoster} subtitle={`${onDuty.length}/${doctors.length}`} />
+            {doctors.length === 0 ? (
+              <EmptyState message={t.noResults} />
+            ) : (
+              <ul className="divide-y divide-line">
+                {doctors.map((doctor) => (
+                  <li key={doctor.id} className="flex items-center gap-3 px-5 py-3">
+                    <Avatar name={doctor.fullName} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{doctor.fullName}</p>
+                      <p className="truncate text-xs text-muted">{doctor.specialty ?? '—'}</p>
+                    </div>
+                    <span
+                      className={`rounded-md px-2 py-1 text-[11px] font-bold whitespace-nowrap ${DOCTOR_STATUS_STYLE[doctor.status]}`}
+                    >
+                      {DOCTOR_STATUS_LABEL[doctor.status][locale]}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader icon="warning" title={t.priorityAlerts} />
+            <div className="space-y-3 p-4">
+              {summary.waiting > 0 && (
+                <Alert
+                  tone="warn"
+                  title={`${summary.waiting} ${t.waitingForConsultation}`}
+                  body={queue
+                    .filter((a) => a.status === 'WAITING')
+                    .slice(0, 2)
+                    .map((a) => a.patient.fullName)
+                    .join(', ')}
+                  href="/reservations?status=WAITING"
+                  cta={t.viewAll}
+                />
+              )}
+
+              {expiring.length > 0 && (
+                <Alert
+                  tone="danger"
+                  title={`${expiring.length} ${expiring.length === 1 ? t.insuranceExpiringOne : t.insuranceExpiring}`}
+                  body={expiring.slice(0, 2).map((p) => p.fullName).join(', ')}
+                  href="/patients"
+                  cta={t.reviewPatients}
+                />
+              )}
+
+              {summary.waiting === 0 && expiring.length === 0 && (
+                <p className="py-6 text-center text-sm text-muted">{t.noResults}</p>
+              )}
             </div>
-            <Link
-              href="/patients"
-              className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-amber-900 ring-1 ring-amber-300"
-            >
-              {t.reviewPatients} →
-            </Link>
-          </section>
-        )}
-      </main>
-    </>
+          </Card>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function MiniStat({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <article className="card px-4 py-3">
+      <p className="text-[11px] font-bold tracking-wide text-faint uppercase">{label}</p>
+      <p className="mt-1 text-lg font-bold tracking-tight">{value}</p>
+      {note && <p className="text-xs text-muted">{note}</p>}
+    </article>
+  );
+}
+
+function Alert({
+  tone,
+  title,
+  body,
+  href,
+  cta,
+}: {
+  tone: 'warn' | 'danger';
+  title: string;
+  body: string;
+  href: string;
+  cta: string;
+}) {
+  const styles =
+    tone === 'warn'
+      ? 'border-amber-200 bg-[color:var(--color-warn-soft)]'
+      : 'border-red-200 bg-[color:var(--color-danger-soft)]';
+  const text = tone === 'warn' ? 'text-[color:var(--color-warn)]' : 'text-[color:var(--color-danger)]';
+
+  return (
+    <div className={`rounded-lg border p-3 ${styles}`}>
+      <div className="flex items-start gap-2">
+        <span className={text}>
+          <Icon name="warning" className="mt-0.5 h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className={`text-sm font-bold ${text}`}>{title}</p>
+          {body && <p className="mt-0.5 truncate text-xs text-body">{body}</p>}
+          <Link href={href} className={`mt-1.5 inline-block text-xs font-bold hover:underline ${text}`}>
+            {cta} →
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }

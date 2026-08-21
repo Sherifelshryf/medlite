@@ -65,6 +65,11 @@ export interface DaySummary {
   freeRooms: number;
   totalRooms: number;
   remaining: number;
+  revenue: number;
+  patientsTotal: number;
+  patientsThisMonth: number;
+  peakHour: { from: string; to: string; count: number } | null;
+  averageWaitMin: number | null;
   doctorActivity: {
     doctor: { id: string; fullName: string; specialty: string | null };
     appointments: number;
@@ -95,4 +100,42 @@ export interface Reference {
 export interface Slot {
   start: string;
   label: string;
+}
+
+export type DoctorStatus = 'IN_SESSION' | 'AVAILABLE' | 'ON_BREAK' | 'OFF_DUTY';
+
+export interface ScheduleWindow {
+  dayOfWeek: number;
+  startMinute: number;
+  endMinute: number;
+  breakStartMin: number | null;
+  breakEndMin: number | null;
+}
+
+export interface DoctorRow {
+  id: string;
+  fullName: string;
+  fullNameAr: string | null;
+  specialty: string | null;
+  phone: string | null;
+  email: string | null;
+  employmentType: 'FULL_TIME' | 'PART_TIME';
+  medicationNotes: string | null;
+  clinic: { id: string; name: string; branchId: string } | null;
+  status: DoctorStatus;
+  todaysBookings: number;
+  completedToday: number;
+  schedules: ScheduleWindow[];
+}
+
+export interface AppointmentDetail extends Appointment {
+  notes: string | null;
+  insuranceExpiry: string | null;
+  statusHistory: {
+    id: string;
+    fromStatus: AppointmentStatus | null;
+    toStatus: AppointmentStatus;
+    changedAt: string;
+    reason: string | null;
+  }[];
 }

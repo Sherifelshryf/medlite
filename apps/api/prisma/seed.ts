@@ -8,7 +8,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { ALL_PERMISSIONS, PERMISSIONS, SYSTEM_ROLES } from '../src/common/permissions.catalogue';
-import { providerDayRange, toProviderDateKey } from '../src/appointments/provider-time';
+import { providerDayRange, toProviderDateKey, toProviderLocal } from '../src/appointments/provider-time';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -39,6 +39,8 @@ interface ProviderSpec {
   nameAr: string;
   currency: string;
   timezone: string;
+  /** 0 = Sunday .. 6 = Saturday. Weekends differ by country. */
+  workingDays: number[];
   branches: { name: string; clinics: string[] }[];
   doctors: { name: string; specialty: string; clinic: string; employment: 'FULL_TIME' | 'PART_TIME' }[];
   visitTypes: { name: string; fee: number; duration: number }[];
@@ -55,6 +57,7 @@ const SPECS: ProviderSpec[] = [
     nameAr: 'عيادة كير',
     currency: 'EGP',
     timezone: 'Africa/Cairo',
+    workingDays: [0, 1, 2, 3, 4], // Sunday–Thursday; Egypt's weekend is Fri–Sat.
     branches: [
       { name: 'Main branch', clinics: ['Dermatology', 'General practice', 'Pediatrics'] },
       { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
@@ -110,6 +113,7 @@ const SPECS: ProviderSpec[] = [
     nameAr: 'مركز نور الطبي',
     currency: 'AED',
     timezone: 'Asia/Dubai',
+    workingDays: [1, 2, 3, 4, 5], // Monday–Friday; the UAE weekend is Sat–Sun.
     branches: [{ name: 'Jumeirah branch', clinics: ['Dentistry', 'Orthopedics'] }],
     doctors: [
       { name: 'Dr. Layla Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME' },
@@ -278,7 +282,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
 
     // Sunday–Thursday, 09:00–17:00 with a 13:00–14:00 break.
     await prisma.doctorSchedule.deleteMany({ where: { doctorId: doctor.id } });
-    for (const dayOfWeek of [0, 1, 2, 3, 4]) {
+    for (const dayOfWeek of spec.workingDays) {
       await prisma.doctorSchedule.create({
         data: {
           providerId: provider.id,
@@ -410,6 +414,9 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       toProviderDateKey(dayCursor, timeZone),
       timeZone,
     );
+
+    const weekday = toProviderLocal(localMidnight, timeZone).dayOfWeek;
+    if (!spec.workingDays.includes(weekday)) continue;
 
     for (let n = 0; n < perDay; n += 1) {
       const minutes = BOOKABLE_MINUTES[n % BOOKABLE_MINUTES.length];

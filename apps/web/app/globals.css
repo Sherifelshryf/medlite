@@ -1,26 +1,34 @@
 @import 'tailwindcss';
 
 /*
- * A calm clinical palette: one teal accent for actions, neutral greys for
- * structure, and status colours reserved strictly for appointment states so a
- * badge always means the same thing.
+ * Clinical operations palette: a single deep green for anything actionable,
+ * cool slate for structure, and a fixed set of status colours that always mean
+ * the same thing wherever they appear.
  */
 @theme {
-  --color-ink: #16211f;
-  --color-muted: #6b7a78;
-  --color-line: #e3eae8;
-  --color-canvas: #f6f9f8;
+  --color-ink: #0f172a;
+  --color-body: #334155;
+  --color-muted: #64748b;
+  --color-faint: #94a3b8;
+  --color-line: #e2e8f0;
+  --color-canvas: #f1f5f9;
   --color-surface: #ffffff;
+  --color-subtle: #f8fafc;
 
-  --color-brand: #147d69;
-  --color-brand-dark: #0f6152;
-  --color-brand-soft: #e9f4f1;
+  --color-brand: #047857;
+  --color-brand-dark: #065f46;
+  --color-brand-light: #10b981;
+  --color-brand-soft: #ecfdf5;
+  --color-brand-ring: #a7f3d0;
 
-  --color-status-scheduled: #4b6bb7;
-  --color-status-waiting: #b8801f;
-  --color-status-clinic: #7a4bb7;
-  --color-status-done: #15806a;
-  --color-status-cancelled: #b1483f;
+  --color-info: #1d4ed8;
+  --color-info-soft: #eff6ff;
+  --color-warn: #b45309;
+  --color-warn-soft: #fffbeb;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fef2f2;
+  --color-violet: #6d28d9;
+  --color-violet-soft: #f5f3ff;
 }
 
 @layer base {
@@ -29,10 +37,24 @@
   }
   body {
     color: var(--color-ink);
-    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04';
   }
-  /* Arabic renders with the same structure, mirrored. */
+  /* Arabic keeps the same structure; only the direction mirrors. */
   [dir='rtl'] body {
-    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-family: 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+@layer utilities {
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+  }
+  .mono {
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    font-size: 0.6875rem;
+    letter-spacing: -0.01em;
   }
 }

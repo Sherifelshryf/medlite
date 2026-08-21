@@ -10,6 +10,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { ScopedThrottlerGuard } from './common/guards/scoped-throttler.guard';
 import { throttleLimits } from './common/throttle.config';
 import { PermissionsGuard } from './common/guards/permissions.guard';
+import { DoctorsModule } from './doctors/doctors.module';
 import { HealthModule } from './health/health.module';
 import { PatientsModule } from './patients/patients.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -32,6 +33,7 @@ import { ReferenceModule } from './reference/reference.module';
     PatientsModule,
     AppointmentsModule,
     ReferenceModule,
+    DoctorsModule,
   ],
   providers: [
     // Order matters: rate limit, then authenticate, then authorize.

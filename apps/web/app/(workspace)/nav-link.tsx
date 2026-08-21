@@ -3,8 +3,19 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
+import { Icon, type IconName } from '@/components/icons';
 
-export function NavLink({ href, icon, label }: { href: string; icon: string; label: string }) {
+export function NavLink({
+  href,
+  icon,
+  label,
+  badge,
+}: {
+  href: string;
+  icon: IconName;
+  label: string;
+  badge?: number;
+}) {
   const pathname = usePathname();
   const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
 
@@ -13,12 +24,26 @@ export function NavLink({ href, icon, label }: { href: string; icon: string; lab
       href={href}
       aria-current={active ? 'page' : undefined}
       className={clsx(
-        'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition',
-        active ? 'bg-brand-soft text-brand-dark' : 'text-muted hover:bg-canvas hover:text-ink',
+        'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition',
+        active
+          ? 'bg-[color:var(--color-brand-soft)] text-[color:var(--color-brand)] ring-1 ring-[color:var(--color-brand-ring)]'
+          : 'text-body hover:bg-subtle',
       )}
     >
-      <span className="w-4 text-center text-base">{icon}</span>
-      {label}
+      <Icon name={icon} className="h-[18px] w-[18px] shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge !== undefined && badge > 0 && (
+        <span
+          className={clsx(
+            'grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-bold',
+            active
+              ? 'bg-[color:var(--color-brand)] text-white'
+              : 'bg-[color:var(--color-warn-soft)] text-[color:var(--color-warn)]',
+          )}
+        >
+          {badge}
+        </span>
+      )}
     </Link>
   );
 }

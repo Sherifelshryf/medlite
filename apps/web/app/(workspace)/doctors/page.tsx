@@ -1,13 +1,151 @@
+import Link from 'next/link';
+import { api } from '@/lib/api';
+import { getReference } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
-import { dict } from '@/lib/i18n';
-import { ModulePlaceholder } from '../module-placeholder';
+import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
+import type { DoctorRow, ScheduleWindow } from '@/lib/types';
+import { Icon } from '@/components/icons';
+import { Avatar, Card, EmptyState, PageHeaderCard } from '@/components/ui';
+import { DoctorFilters } from './filters';
 
-export default async function DoctorsPage() {
-  const t = dict(await readLocale());
+export const dynamic = 'force-dynamic';
+
+const STATUS_STYLE: Record<string, string> = {
+  IN_SESSION: 'border-blue-200 bg-[color:var(--color-info-soft)] text-[color:var(--color-info)]',
+  AVAILABLE: 'border-[color:var(--color-brand-ring)] bg-[color:var(--color-brand-soft)] text-[color:var(--color-brand)]',
+  ON_BREAK: 'border-amber-200 bg-[color:var(--color-warn-soft)] text-[color:var(--color-warn)]',
+  OFF_DUTY: 'border-line bg-slate-100 text-slate-500',
+};
+
+const DAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+const minutes = (value: number) =>
+  `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+
+/** Collapses a week of windows into one line when every working day matches. */
+function hoursSummary(schedules: ScheduleWindow[]): string {
+  if (schedules.length === 0) return '—';
+  const spans = new Set(schedules.map((s) => `${minutes(s.startMinute)}–${minutes(s.endMinute)}`));
+  return spans.size === 1 ? [...spans][0] : `${spans.size} patterns`;
+}
+
+export default async function DoctorsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const params = await searchParams;
+  const locale = await readLocale();
+  const t = dict(locale);
+
+  const query = new URLSearchParams();
+  if (params.q) query.set('q', params.q);
+  if (params.clinicId) query.set('clinicId', params.clinicId);
+
+  const [reference, doctors] = await Promise.all([
+    getReference(),
+    api<DoctorRow[]>(`/doctors?${query}`),
+  ]);
+
   return (
-    <ModulePlaceholder
-      title={t.doctors}
-      summary="Doctor profiles, employment type, working days and hours. Schedules already exist and are enforced when booking; the screens to edit them are next."
-    />
+    <main className="space-y-4 p-4 lg:p-6">
+      <PageHeaderCard
+        title={t.doctors}
+        subtitle={`${doctors.length} · ${doctors.filter((d) => d.status !== 'OFF_DUTY').length} ${t.onDutyDoctors.toLowerCase()}`}
+      />
+
+      <Card className="p-3">
+        <DoctorFilters
+          q={params.q ?? ''}
+          clinicId={params.clinicId ?? ''}
+          clinics={reference.clinics.map((c) => ({ value: c.id, label: c.name }))}
+          labels={{ search: t.search, allDepartments: t.allDepartments }}
+        />
+      </Card>
+
+      {doctors.length === 0 ? (
+        <Card>
+          <EmptyState message={t.noResults} />
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {doctors.map((doctor) => {
+            const workDays = new Set(doctor.schedules.map((s) => s.dayOfWeek));
+            const withBreak = doctor.schedules.find((s) => s.breakStartMin !== null);
+
+            return (
+              <Card key={doctor.id} className="flex flex-col p-5">
+                <div className="flex items-start gap-3">
+                  <Avatar name={doctor.fullName} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold">{doctor.fullName}</p>
+                    <p className="truncate text-sm text-[color:var(--color-brand)]">
+                      {doctor.specialty ?? '—'}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-md border px-2 py-1 text-[11px] font-bold ${STATUS_STYLE[doctor.status]}`}
+                  >
+                    {DOCTOR_STATUS_LABEL[doctor.status][locale]}
+                  </span>
+                </div>
+
+                <dl className="mt-4 divide-y divide-line rounded-lg bg-subtle px-3">
+                  <Row label={t.clinic} value={doctor.clinic?.name ?? '—'} />
+                  <Row
+                    label={t.employment}
+                    value={doctor.employmentType === 'FULL_TIME' ? t.fullTime : t.partTime}
+                  />
+                  <Row label={t.workingHours} value={hoursSummary(doctor.schedules)} />
+                  {withBreak && (
+                    <Row
+                      label="Break"
+                      value={`${minutes(withBreak.breakStartMin!)}–${minutes(withBreak.breakEndMin!)}`}
+                    />
+                  )}
+                </dl>
+
+                {/* Which days of the week this doctor actually works. */}
+                <div className="mt-3 flex items-center gap-1.5">
+                  {DAY_LETTER.map((letter, index) => (
+                    <span
+                      key={index}
+                      title={`Day ${index}`}
+                      className={`grid h-6 w-6 place-items-center rounded text-[11px] font-bold ${
+                        workDays.has(index)
+                          ? 'bg-[color:var(--color-brand-soft)] text-[color:var(--color-brand)]'
+                          : 'bg-canvas text-faint'
+                      }`}
+                    >
+                      {letter}
+                    </span>
+                  ))}
+                  <span className="ms-auto text-xs font-semibold text-muted">
+                    {doctor.todaysBookings} {t.bookings}
+                  </span>
+                </div>
+
+                <Link
+                  href={`/reservations/new?doctorId=${doctor.id}`}
+                  className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg border border-line py-2.5 text-sm font-semibold transition hover:bg-subtle"
+                >
+                  <Icon name="plus" className="h-3.5 w-3.5" />
+                  {t.bookWith}
+                </Link>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2">
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className="text-end text-sm font-semibold tabular-nums">{value}</dd>
+    </div>
   );
 }

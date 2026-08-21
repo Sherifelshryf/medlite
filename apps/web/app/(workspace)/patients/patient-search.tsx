@@ -2,11 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
+import { Icon } from '@/components/icons';
 
-/**
- * Search-first, as the brief asks: results narrow as reception types, with a
- * short debounce so a full name does not fire a request per keystroke.
- */
+/** Search-first: results narrow as reception types, debounced by 300ms. */
 export function PatientSearch({ initial, placeholder }: { initial: string; placeholder: string }) {
   const [value, setValue] = useState(initial);
   const [pending, startTransition] = useTransition();
@@ -23,14 +21,18 @@ export function PatientSearch({ initial, placeholder }: { initial: string; place
   }, [value, initial, router]);
 
   return (
-    <input
-      value={value}
-      autoFocus
-      onChange={(event) => setValue(event.target.value)}
-      placeholder={placeholder}
-      className={`w-full max-w-md rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 ${
-        pending ? 'opacity-60' : ''
-      }`}
-    />
+    <div className="relative">
+      <span className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-faint">
+        <Icon name="search" className="h-4 w-4" />
+      </span>
+      <input
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder={placeholder}
+        className={`w-full rounded-lg border border-line bg-surface py-2.5 ps-9 pe-3 text-sm outline-none focus:border-[color:var(--color-brand)] focus:ring-2 focus:ring-[color:var(--color-brand-ring)] ${
+          pending ? 'opacity-60' : ''
+        }`}
+      />
+    </div>
   );
 }

@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
+import { formatTime, getReference, getTimezone, providerToday } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict, STATUS_LABEL } from '@/lib/i18n';
-import { formatTime, getTimezone, providerToday } from '@/lib/format';
-import type { Appointment, Paged } from '@/lib/types';
-import { Avatar, EmptyState, Panel, StatusBadge } from '@/components/ui';
-import { PageHeader } from '../page-header';
+import type { Appointment, AppointmentDetail, DoctorRow, Paged } from '@/lib/types';
+import { Icon } from '@/components/icons';
+import { Avatar, Card, Code, EmptyState, PageHeaderCard, StatusPill } from '@/components/ui';
+import { QueueAction } from '../queue-actions';
 import { Filters } from './filters';
+import { DetailPanel } from './detail-panel';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,91 +22,166 @@ export default async function ReservationsPage({
   const params = await searchParams;
   const locale = await readLocale();
   const t = dict(locale);
-
   const timeZone = await getTimezone();
+
   const date = params.date ?? providerToday(timeZone);
   const query = new URLSearchParams({ date, pageSize: '50' });
   if (params.status) query.set('status', params.status);
+  if (params.doctorId) query.set('doctorId', params.doctorId);
   if (params.q) query.set('q', params.q);
 
-  const appointments = await api<Paged<Appointment>>(`/appointments?${query}`);
+  const [reference, list, doctors] = await Promise.all([
+    getReference(),
+    api<Paged<Appointment>>(`/appointments?${query}`),
+    api<DoctorRow[]>('/doctors').catch(() => [] as DoctorRow[]),
+  ]);
+
+  // The detail panel shows the selected row, defaulting to the first.
+  const selectedId = params.selected ?? list.items[0]?.id;
+  const selected = selectedId
+    ? await api<AppointmentDetail>(`/appointments/${selectedId}`).catch(() => null)
+    : null;
+
+  const labels = { checkIn: t.checkIn, startVisit: t.startVisit, complete: t.complete };
 
   return (
-    <>
-      <PageHeader
+    <main className="space-y-4 p-4 lg:p-6">
+      <PageHeaderCard
         title={t.reservations}
-        context={t.reservations}
+        subtitle={`${list.total} ${t.appointments} · ${date}`}
         action={
           <Link
             href="/reservations/new"
-            className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
           >
-            + {t.newAppointment}
+            <Icon name="plus" className="h-4 w-4" />
+            {t.newAppointment}
           </Link>
         }
       />
 
-      <main className="space-y-4 p-6">
+      <Card className="p-3">
         <Filters
           date={date}
           status={params.status ?? ''}
+          doctorId={params.doctorId ?? ''}
           q={params.q ?? ''}
           statuses={STATUSES.map((value) => ({ value, label: STATUS_LABEL[value][locale] }))}
-          labels={{ date: t.date, allStatuses: t.allStatuses, search: t.searchPatients }}
+          doctors={doctors.map((d) => ({ value: d.id, label: d.fullName }))}
+          labels={{
+            date: t.date,
+            allStatuses: t.allStatuses,
+            allDoctors: t.allDoctors,
+            search: t.searchPatients,
+          }}
         />
+      </Card>
 
-        <Panel title={t.reservations} subtitle={`${appointments.total} ${t.appointments} · ${date}`}>
-          {appointments.items.length === 0 ? (
-            <EmptyState message={t.noResults} />
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+        <Card className="overflow-hidden">
+          {list.items.length === 0 ? (
+            <EmptyState message={t.noResults} hint={t.nextWorkingDay} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[680px] text-sm">
                 <thead>
-                  <tr className="border-b border-line text-xs tracking-wide text-muted uppercase">
-                    <th className="px-5 py-2.5 text-start font-medium">{t.time}</th>
-                    <th className="px-5 py-2.5 text-start font-medium">{t.patient}</th>
-                    <th className="px-5 py-2.5 text-start font-medium">{t.doctor}</th>
-                    <th className="px-5 py-2.5 text-start font-medium">{t.clinic}</th>
-                    <th className="px-5 py-2.5 text-start font-medium">{t.visitType}</th>
-                    <th className="px-5 py-2.5 text-start font-medium">{t.fee}</th>
-                    <th className="px-5 py-2.5 text-start font-medium">{t.status}</th>
+                  <tr className="border-b border-line bg-subtle text-[11px] font-bold tracking-wide text-faint uppercase">
+                    <th className="px-4 py-2.5 text-start">{t.time}</th>
+                    <th className="px-4 py-2.5 text-start">{t.patient}</th>
+                    <th className="px-4 py-2.5 text-start">{t.doctor}</th>
+                    <th className="px-4 py-2.5 text-start">{t.status}</th>
+                    <th className="px-4 py-2.5 text-end" />
                   </tr>
                 </thead>
                 <tbody>
-                  {appointments.items.map((appointment) => (
-                    <tr key={appointment.id} className="border-b border-line last:border-0 hover:bg-canvas">
-                      <td className="px-5 py-3 font-medium tabular-nums">
-                        {formatTime(appointment.scheduledAt, timeZone, locale)}
-                      </td>
-                      <td className="px-5 py-3">
-                        <Link
-                          href={`/patients/${appointment.patient.id}`}
-                          className="flex items-center gap-2.5 hover:underline"
-                        >
-                          <Avatar name={appointment.patient.fullName} />
-                          <div className="min-w-0">
-                            <p className="truncate font-medium">{appointment.patient.fullName}</p>
-                            <p className="truncate text-xs text-muted">{appointment.patient.mobile}</p>
-                          </div>
-                        </Link>
-                      </td>
-                      <td className="px-5 py-3">{appointment.doctor.fullName}</td>
-                      <td className="px-5 py-3 text-muted">{appointment.clinic.name}</td>
-                      <td className="px-5 py-3 text-muted">{appointment.visitType?.name ?? '—'}</td>
-                      <td className="px-5 py-3 tabular-nums">
-                        {appointment.fee ? Number(appointment.fee).toLocaleString() : '—'}
-                      </td>
-                      <td className="px-5 py-3">
-                        <StatusBadge status={appointment.status} locale={locale} />
-                      </td>
-                    </tr>
-                  ))}
+                  {list.items.map((appointment) => {
+                    const active = appointment.id === selectedId;
+                    return (
+                      <tr
+                        key={appointment.id}
+                        className={
+                          active
+                            ? 'border-b border-line bg-[color:var(--color-brand-soft)]'
+                            : 'border-b border-line last:border-0 hover:bg-subtle'
+                        }
+                      >
+                        <td className="px-4 py-3 align-top">
+                          <Link
+                            href={`/reservations?date=${date}&selected=${appointment.id}`}
+                            scroll={false}
+                            className="block font-bold whitespace-nowrap tabular-nums"
+                          >
+                            {formatTime(appointment.scheduledAt, timeZone, locale)}
+                            <span className="mono block font-normal whitespace-nowrap text-faint">
+                              {date}
+                            </span>
+                          </Link>
+                        </td>
+
+                        <td className="px-4 py-3 align-top">
+                          <Link
+                            href={`/reservations?date=${date}&selected=${appointment.id}`}
+                            scroll={false}
+                            className="flex items-start gap-2.5"
+                          >
+                            <Avatar name={appointment.patient.fullName} size="sm" />
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">
+                                {appointment.patient.fullName}
+                              </span>
+                              <span className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap">
+                                <Code>{appointment.patient.code}</Code>
+                                <span className="text-xs text-muted">{appointment.patient.mobile}</span>
+                              </span>
+                            </span>
+                          </Link>
+                        </td>
+
+                        <td className="px-4 py-3 align-top">
+                          <p className="font-medium whitespace-nowrap">{appointment.doctor.fullName}</p>
+                          <p className="text-xs whitespace-nowrap text-muted">{appointment.clinic.name}</p>
+                        </td>
+
+                        <td className="px-4 py-3 align-top">
+                          <StatusPill status={appointment.status} locale={locale} />
+                          {appointment.visitType && (
+                            <p className="mt-1 text-xs text-muted">{appointment.visitType.name}</p>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3 text-end align-top">
+                          <QueueAction id={appointment.id} status={appointment.status} labels={labels} />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
-        </Panel>
-      </main>
-    </>
+        </Card>
+
+        <DetailPanel
+          appointment={selected}
+          locale={locale}
+          timeZone={timeZone}
+          currency={reference.provider.currency}
+          labels={{
+            details: t.details,
+            selectRow: t.selectRow,
+            doctor: t.doctor,
+            clinic: t.clinic,
+            branch: t.branch,
+            visitType: t.visitType,
+            date: t.date,
+            chiefComplaint: t.chiefComplaint,
+            payment: t.payment,
+            insurance: t.insurance,
+            cancelAppointment: t.cancelAppointment,
+            patient: t.patient,
+          }}
+        />
+      </div>
+    </main>
   );
 }

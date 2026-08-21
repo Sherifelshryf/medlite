@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { ApiError, api, login } from '@/lib/api';
+import type { AppointmentStatus } from '@/lib/types';
 import { clearSession, readRefreshToken } from '@/lib/session';
 import { readLocale, writeLocale } from '@/lib/locale';
 
@@ -43,4 +44,74 @@ export async function toggleLocaleAction(): Promise<void> {
   const current = await readLocale();
   await writeLocale(current === 'en' ? 'ar' : 'en');
   revalidatePath('/', 'layout');
+}
+
+/**
+ * Moves an appointment to its next state. The API owns which transitions are
+ * legal, so this only reports back when one is refused.
+ */
+export async function advanceAppointmentAction(
+  id: string,
+  status: AppointmentStatus,
+): Promise<{ error?: string }> {
+  try {
+    await api(`/appointments/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ status }),
+    });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not update the appointment.' };
+  }
+  revalidatePath('/', 'layout');
+  return {};
+}
+
+export async function cancelAppointmentAction(id: string, reason?: string): Promise<{ error?: string }> {
+  try {
+    await api(`/appointments/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(reason ? { reason } : {}),
+    });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not cancel the appointment.' };
+  }
+  revalidatePath('/', 'layout');
+  return {};
+}
+
+/** Registers a patient from the standalone page and opens their new record. */
+export async function registerPatientAction(
+  _prev: { error?: string } | null,
+  formData: FormData,
+): Promise<{ error?: string }> {
+  const value = (key: string): string | undefined => {
+    const raw = formData.get(key);
+    const text = typeof raw === 'string' ? raw.trim() : '';
+    return text.length ? text : undefined;
+  };
+
+  const fullName = value('fullName');
+  const mobile = value('mobile');
+  if (!fullName || fullName.length < 2) return { error: 'Enter the patient name.' };
+  if (!mobile || mobile.length < 6) return { error: 'Enter a valid mobile number.' };
+
+  const age = value('ageYears');
+  let created: { id: string };
+  try {
+    created = await api<{ id: string }>('/patients', {
+      method: 'POST',
+      body: JSON.stringify({
+        fullName,
+        mobile,
+        ...(age ? { ageYears: Number(age) } : {}),
+        ...(value('insuranceProvider') ? { insuranceProvider: value('insuranceProvider') } : {}),
+        ...(value('referredByText') ? { referredByText: value('referredByText') } : {}),
+      }),
+    });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not register the patient.' };
+  }
+
+  revalidatePath('/patients');
+  redirect(`/patients?selected=${created.id}`);
 }
