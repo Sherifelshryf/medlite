@@ -59,11 +59,8 @@ interface ProviderSpec {
     mobile: string;
     age: number;
     gender?: string;
-    bloodType?: string;
-    allergies?: string;
     chronic?: string;
     insurance?: string;
-    policy?: string;
   }[];
   inventory: {
     category: string;
@@ -81,7 +78,7 @@ const SPECS: ProviderSpec[] = [
     timezone: 'Africa/Cairo',
     workingDays: [0, 1, 2, 3, 4], // Sunday–Thursday; Egypt's weekend is Fri–Sat.
     branches: [
-      { name: 'Main branch', clinics: ['Dermatology', 'General practice', 'Pediatrics'] },
+      { name: 'Nasr City branch', clinics: ['Dermatology', 'General practice', 'Pediatrics'] },
       { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
     ],
     doctors: [
@@ -101,11 +98,11 @@ const SPECS: ProviderSpec[] = [
       { name: 'General checkup', fee: 350 },
     ],
     patients: [
-      { name: 'Mariam Hassan', nameAr: 'مريم حسن', mobile: '01012458821', age: 34, gender: 'Female', bloodType: 'O+', allergies: 'Penicillin', insurance: 'MedRight', policy: 'MR-88201-EG' },
-      { name: 'Omar Khaled', nameAr: 'عمر خالد', mobile: '01075549012', age: 42, gender: 'Male', bloodType: 'A+', chronic: 'Hypertension' },
-      { name: 'Nour Adel', nameAr: 'نور عادل', mobile: '01234567789', age: 27, gender: 'Female', bloodType: 'B-', insurance: 'Care Plus', policy: 'CP-4471-EG' },
-      { name: 'Youssef Samir', nameAr: 'يوسف سمير', mobile: '01108112223', age: 8, gender: 'Male', bloodType: 'O-', allergies: 'Peanuts, Sulfa drugs', insurance: 'MedRight', policy: 'MR-88204-EG' },
-      { name: 'Salma Magdy', nameAr: 'سلمى مجدي', mobile: '01099887766', age: 31, gender: 'Female', bloodType: 'AB+', chronic: 'Asthma' },
+      { name: 'Mariam Hassan', nameAr: 'مريم حسن', mobile: '01012458821', age: 34, gender: 'Female', insurance: 'Med-Right Egypt' },
+      { name: 'Omar Khaled', nameAr: 'عمر خالد', mobile: '01075549012', age: 42, gender: 'Male', chronic: 'Hypertension' },
+      { name: 'Nour Adel', nameAr: 'نور عادل', mobile: '01234567789', age: 27, gender: 'Female', insurance: 'Bupa Egypt' },
+      { name: 'Youssef Samir', nameAr: 'يوسف سمير', mobile: '01108112223', age: 8, gender: 'Male', insurance: 'Med-Right Egypt' },
+      { name: 'Salma Magdy', nameAr: 'سلمى مجدي', mobile: '01099887766', age: 31, gender: 'Female', chronic: 'Asthma' },
     ],
     inventory: [
       {
@@ -130,40 +127,50 @@ const SPECS: ProviderSpec[] = [
     ],
   },
   {
-    slug: 'noor-medical',
-    name: 'Noor Medical Center',
-    nameAr: 'مركز نور الطبي',
-    currency: 'AED',
-    timezone: 'Asia/Dubai',
-    workingDays: [1, 2, 3, 4, 5], // Monday–Friday; the UAE weekend is Sat–Sun.
-    branches: [{ name: 'Jumeirah branch', clinics: ['Dentistry', 'Orthopedics'] }],
+    slug: 'nile-medical',
+    name: 'Nile Medical Center',
+    nameAr: 'مركز النيل الطبي',
+    currency: 'EGP',
+    timezone: 'Africa/Cairo',
+    // Saturday–Thursday. Many Egyptian private clinics open on Saturday and
+    // close only on Friday.
+    workingDays: [6, 0, 1, 2, 3, 4],
+    branches: [
+      { name: 'Smouha branch', clinics: ['Dentistry', 'Orthopedics'] },
+      { name: 'Sidi Gaber branch', clinics: ['Dentistry'] },
+    ],
     doctors: [
-      { name: 'Dr. Layla Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 250, room: 'Suite 302' },
-      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME', fee: 300, room: 'Suite 308' },
+      { name: 'Dr. Laila Abdel Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 300, room: 'Room 302' },
+      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME', fee: 400, room: 'Room 308' },
     ],
     visitTypes: [
-      { name: 'Consultation', fee: 250, duration: 30 },
-      { name: 'Follow-up', fee: 150, duration: 20 },
+      { name: 'Consultation', fee: 400, duration: 30 },
+      { name: 'Follow-up', fee: 200, duration: 20 },
+      { name: 'New visit', fee: 550, duration: 45 },
     ],
     services: [
-      { name: 'Dental cleaning', fee: 300 },
-      { name: 'Physiotherapy session', fee: 220 },
+      { name: 'Dental cleaning', fee: 600 },
+      { name: 'Physiotherapy session', fee: 350 },
     ],
     patients: [
-      { name: 'Hind Al Marzouqi', nameAr: 'هند المرزوقي', mobile: '0501234567', age: 45, gender: 'Female', bloodType: 'A-', chronic: 'Type 2 diabetes', insurance: 'Daman Enhanced', policy: 'DAM-99201-AX' },
-      { name: 'Rashid Al Blooshi', nameAr: 'راشد البلوشي', mobile: '0559876543', age: 52, gender: 'Male', bloodType: 'O+', allergies: 'Aspirin' },
-      { name: 'Aisha Kamal', nameAr: 'عائشة كمال', mobile: '0526677889', age: 29, gender: 'Female', bloodType: 'B+', insurance: 'Daman Basic', policy: 'DAM-33118-AX' },
+      { name: 'Heba Mostafa', nameAr: 'هبة مصطفى', mobile: '01001234567', age: 45, gender: 'Female', chronic: 'Type 2 diabetes', insurance: 'Misr Insurance' },
+      { name: 'Tarek Abdel Aziz', nameAr: 'طارق عبد العزيز', mobile: '01229876543', age: 52, gender: 'Male' },
+      { name: 'Aya Kamal', nameAr: 'آية كمال', mobile: '01126677889', age: 29, gender: 'Female', insurance: 'AXA Egypt' },
+      { name: 'Mostafa Ibrahim', nameAr: 'مصطفى إبراهيم', mobile: '01098765432', age: 37, gender: 'Male', insurance: 'MetLife Egypt' },
     ],
     inventory: [
       {
         category: 'Dental supplies',
-        items: [{ name: 'Fluoride gel', unit: 'tube', qty: 30, location: 'Dental store A', sku: 'DEN-FLU-001' }],
+        items: [
+          { name: 'Fluoride gel', unit: 'tube', qty: 30, location: 'Dental store A', sku: 'DEN-FLU-001' },
+          { name: 'Composite filling kit', unit: 'kit', qty: 12, location: 'Dental store A', sku: 'DEN-CMP-002' },
+        ],
       },
     ],
     packages: [
       {
         name: 'Dental care plan',
-        price: 1800,
+        price: 3200,
         validityDays: 365,
         items: [{ service: 'Dental cleaning', qty: 4 }],
       },
@@ -389,11 +396,8 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
         fullNameAr: p.nameAr ?? null,
         ageYears: p.age,
         gender: p.gender ?? null,
-        bloodType: p.bloodType ?? null,
-        allergies: p.allergies ?? null,
         chronicConditions: p.chronic ?? null,
         insuranceProvider: p.insurance ?? null,
-        insuranceNumber: p.policy ?? null,
       },
       create: {
         providerId: provider.id,
@@ -403,11 +407,8 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
         mobile: p.mobile,
         ageYears: p.age,
         gender: p.gender ?? null,
-        bloodType: p.bloodType ?? null,
-        allergies: p.allergies ?? null,
         chronicConditions: p.chronic ?? null,
         insuranceProvider: p.insurance ?? null,
-        insuranceNumber: p.policy ?? null,
         insuranceExpiry: p.insurance
           ? new Date(Date.now() + (index % 3 === 0 ? 20 : 200) * 86_400_000)
           : null,

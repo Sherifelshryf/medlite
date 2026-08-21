@@ -23,7 +23,7 @@ remaining requirement depends on them.
 | Rate limiting | Login, refresh, and password reset, per IP, env-configurable. |
 | Audit logging | Service in place; wired into auth and patients. |
 | Seed data | Two independent providers, 8 patients, 5 doctors, 276 appointments spanning 60 days back and 7 forward. |
-| Tests | 64 e2e tests passing (auth, cross-tenant isolation, appointments). |
+| Tests | 74 e2e tests passing (auth, tenant isolation, appointments, audit, documents). |
 | Patients API | Search, duplicate detection, read, create, update — the reference implementation for the remaining modules. |
 | Appointments API | Booking with the source-defined fields, doctor availability, double-booking prevention, status lifecycle with history, reschedule/cancel/reinstate, filtered reservations list, and the dashboard day summary. |
 
@@ -66,6 +66,8 @@ API calls. It has been left running deliberately; nothing depends on it.
 | 404 rather than 403 for other tenants' records | A 403 confirms the record exists, which is itself a leak. |
 | Schedule times stored as minutes from midnight | Keeps overlap and double-booking checks integer arithmetic, with no timezone ambiguity inside a provider. |
 | Inventory archived, never deleted | Usage history must keep pointing at a real row. |
+| Patient documents stored on local disk, not S3 | One server, no object storage configured yet. The interface is S3-shaped so it can move without changing callers. |
+| An insurer requires an expiry date and a scanned card | Cover that cannot be dated or evidenced cannot be checked at the desk. Enforced in the API, not only the form. |
 | Free rooms derived from clinics, not a rooms table | The dashboard needs the figure but the source structure defines no rooms entity; a free room is a clinic with nobody currently in it. |
 | Reschedule is its own endpoint, not part of update | Moving an appointment must re-run availability checks; a general field update must not. |
 | Paginated lists are not wrapped in a transaction | Prisma resolves relation includes in parallel on the transaction's single connection, which pg 9 removes. A list and its count do not need one snapshot. |

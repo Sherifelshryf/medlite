@@ -16,11 +16,8 @@ export interface PatientSummary {
   fullName: string;
   fullNameAr: string | null;
   gender: string | null;
-  bloodType: string | null;
   nationalId: string | null;
-  allergies: string | null;
   chronicConditions: string | null;
-  insuranceNumber: string | null;
   mobile: string;
   ageYears: number | null;
   insuranceProvider: string | null;

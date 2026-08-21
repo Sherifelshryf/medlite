@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
@@ -60,6 +65,17 @@ export class PatientsService {
       include: {
         referredByDoctor: { select: { id: true, fullName: true } },
         packages: { include: { package: true, usages: true } },
+        documents: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            kind: true,
+            originalName: true,
+            mimeType: true,
+            sizeBytes: true,
+            createdAt: true,
+          },
+        },
         appointments: {
           orderBy: { scheduledAt: 'desc' },
           take: 20,
@@ -87,7 +103,22 @@ export class PatientsService {
     });
   }
 
+  /**
+   * An insurer is only meaningful alongside a date the cover runs out, so the
+   * two travel together. Enforced here rather than only in the form, because
+   * the form is not the only way in.
+   */
+  private assertInsuranceComplete(insurer?: string | null, expiry?: string | null): void {
+    if (insurer && !expiry) {
+      throw new BadRequestException(
+        'An insurance expiry date is required when an insurer is recorded.',
+      );
+    }
+  }
+
   async create(user: AuthUser, dto: CreatePatientDto) {
+    this.assertInsuranceComplete(dto.insuranceProvider, dto.insuranceExpiry);
+
     const existing = await this.prisma.patient.findFirst({
       where: { providerId: user.providerId, mobile: dto.mobile },
       select: { id: true, fullName: true },
@@ -114,12 +145,9 @@ export class PatientsService {
         referredByText: dto.referredByText ?? null,
         referredByDoctorId: dto.referredByDoctorId ?? null,
         insuranceProvider: dto.insuranceProvider ?? null,
-        insuranceNumber: dto.insuranceNumber ?? null,
         insuranceExpiry: dto.insuranceExpiry ? new Date(dto.insuranceExpiry) : null,
         notes: dto.notes ?? null,
         nationalId: dto.nationalId ?? null,
-        bloodType: dto.bloodType ?? null,
-        allergies: dto.allergies ?? null,
         chronicConditions: dto.chronicConditions ?? null,
       },
     });
@@ -137,7 +165,11 @@ export class PatientsService {
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePatientDto) {
-    await this.findOne(user, id);
+    const current = await this.findOne(user, id);
+    this.assertInsuranceComplete(
+      dto.insuranceProvider ?? current.insuranceProvider,
+      dto.insuranceExpiry ?? current.insuranceExpiry?.toISOString(),
+    );
     if (dto.referredByDoctorId) await this.assertDoctorInTenant(user, dto.referredByDoctorId);
 
     // updateMany with the tenant filter guarantees the write cannot escape the
@@ -148,8 +180,6 @@ export class PatientsService {
         ...(dto.fullName !== undefined && { fullName: dto.fullName }),
         ...(dto.fullNameAr !== undefined && { fullNameAr: dto.fullNameAr }),
         ...(dto.nationalId !== undefined && { nationalId: dto.nationalId }),
-        ...(dto.bloodType !== undefined && { bloodType: dto.bloodType }),
-        ...(dto.allergies !== undefined && { allergies: dto.allergies }),
         ...(dto.chronicConditions !== undefined && { chronicConditions: dto.chronicConditions }),
         ...(dto.mobile !== undefined && { mobile: dto.mobile }),
         ...(dto.ageYears !== undefined && { ageYears: dto.ageYears }),
@@ -159,7 +189,6 @@ export class PatientsService {
         ...(dto.referredByText !== undefined && { referredByText: dto.referredByText }),
         ...(dto.referredByDoctorId !== undefined && { referredByDoctorId: dto.referredByDoctorId }),
         ...(dto.insuranceProvider !== undefined && { insuranceProvider: dto.insuranceProvider }),
-        ...(dto.insuranceNumber !== undefined && { insuranceNumber: dto.insuranceNumber }),
         ...(dto.insuranceExpiry !== undefined && { insuranceExpiry: new Date(dto.insuranceExpiry) }),
         ...(dto.notes !== undefined && { notes: dto.notes }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),

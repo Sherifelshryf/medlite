@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 /**
  * The intake field set, shared by the standalone registration page and the
  * inline "add patient" step inside the booking form, so a patient registered
@@ -10,23 +12,33 @@ export interface IntakeLabels {
   fullNameAr: string;
   gender: string;
   dateOfBirth: string;
-  bloodType: string;
   nationalId: string;
   mobile: string;
-  allergies: string;
   chronicConditions: string;
   insurance: string;
-  policyNumber: string;
+  insuranceExpiry: string;
+  insuranceCard: string;
+  insuranceHint: string;
   female: string;
   male: string;
   other: string;
   selectOne: string;
+  noInsurance: string;
 }
 
 const field =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-[color:var(--color-brand)] focus:ring-2 focus:ring-[color:var(--color-brand-ring)]';
 
-const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+/** Insurers seen in Egyptian private practice; free text stays available. */
+const INSURERS = [
+  'Misr Insurance',
+  'Med-Right Egypt',
+  'Bupa Egypt',
+  'AXA Egypt',
+  'MetLife Egypt',
+  'Allianz Egypt',
+  'GIG Egypt',
+];
 
 export function PatientIntakeFields({
   labels,
@@ -35,6 +47,11 @@ export function PatientIntakeFields({
   labels: IntakeLabels;
   compact?: boolean;
 }) {
+  // Cover that cannot be dated or evidenced cannot be checked at the desk, so
+  // choosing an insurer makes both the expiry and the card mandatory.
+  const [insurer, setInsurer] = useState('');
+  const insured = insurer.length > 0;
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -48,7 +65,7 @@ export function PatientIntakeFields({
         </Labelled>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Labelled label={labels.gender}>
           <select name="gender" defaultValue="" className={field}>
             <option value="">{labels.selectOne}</option>
@@ -62,45 +79,63 @@ export function PatientIntakeFields({
               stored number silently goes stale. */}
           <input name="dateOfBirth" type="date" className={field} />
         </Labelled>
-        <Labelled label={labels.bloodType}>
-          <select name="bloodType" defaultValue="" className={field}>
-            <option value="">{labels.selectOne}</option>
-            {BLOOD_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </Labelled>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Labelled label={labels.nationalId}>
-          <input name="nationalId" placeholder="784-XXXX-XXXXXXX-X" className={field} />
+          <input
+            name="nationalId"
+            inputMode="numeric"
+            maxLength={14}
+            placeholder="14-digit national ID"
+            className={field}
+          />
         </Labelled>
         <Labelled label={labels.mobile} required>
-          <input name="mobile" required placeholder="+971 50 000 0000" className={field} />
+          <input name="mobile" required placeholder="01X XXXX XXXX" className={field} />
         </Labelled>
       </div>
 
       {!compact && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Labelled label={labels.allergies}>
-            <input name="allergies" placeholder="e.g. Penicillin, Peanuts" className={field} />
-          </Labelled>
-          <Labelled label={labels.chronicConditions}>
-            <input name="chronicConditions" placeholder="e.g. Hypertension, Asthma" className={field} />
-          </Labelled>
-        </div>
+        <Labelled label={labels.chronicConditions}>
+          <input name="chronicConditions" placeholder="e.g. Hypertension, Asthma" className={field} />
+        </Labelled>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="rounded-lg border border-line bg-subtle p-4">
         <Labelled label={labels.insurance}>
-          <input name="insuranceProvider" placeholder="e.g. Daman, Cigna, AXA" className={field} />
+          <select
+            name="insuranceProvider"
+            value={insurer}
+            onChange={(event) => setInsurer(event.target.value)}
+            className={field}
+          >
+            <option value="">{labels.noInsurance}</option>
+            {INSURERS.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
         </Labelled>
-        <Labelled label={labels.policyNumber}>
-          <input name="insuranceNumber" placeholder="e.g. DAM-8821-POL" className={field} />
-        </Labelled>
+
+        {insured && (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Labelled label={labels.insuranceExpiry} required>
+              <input name="insuranceExpiry" type="date" required className={field} />
+            </Labelled>
+            <Labelled label={labels.insuranceCard} required>
+              <input
+                name="insuranceCard"
+                type="file"
+                required
+                accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+                className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm file:me-3 file:rounded-md file:border-0 file:bg-[color:var(--color-brand-soft)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[color:var(--color-brand)]"
+              />
+            </Labelled>
+            <p className="text-xs text-muted sm:col-span-2">{labels.insuranceHint}</p>
+          </div>
+        )}
       </div>
     </div>
   );

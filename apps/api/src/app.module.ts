@@ -11,6 +11,7 @@ import { ScopedThrottlerGuard } from './common/guards/scoped-throttler.guard';
 import { throttleLimits } from './common/throttle.config';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { DoctorsModule } from './doctors/doctors.module';
+import { DocumentsModule } from './documents/documents.module';
 import { HealthModule } from './health/health.module';
 import { PatientsModule } from './patients/patients.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -34,6 +35,7 @@ import { ReferenceModule } from './reference/reference.module';
     AppointmentsModule,
     ReferenceModule,
     DoctorsModule,
+    DocumentsModule,
   ],
   providers: [
     // Order matters: rate limit, then authenticate, then authorize.

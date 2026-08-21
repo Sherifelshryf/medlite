@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { ApiError, api, login } from '@/lib/api';
+import { ApiError, api, apiUpload, login } from '@/lib/api';
 import type { AppointmentStatus } from '@/lib/types';
 import { clearSession, readRefreshToken } from '@/lib/session';
 import { readLocale, writeLocale } from '@/lib/locale';
@@ -95,19 +95,28 @@ export async function registerPatientAction(
   if (!fullName || fullName.length < 2) return { error: 'Enter the patient name.' };
   if (!mobile || mobile.length < 6) return { error: 'Enter a valid mobile number.' };
 
+  const insurer = value('insuranceProvider');
+  const insuranceExpiry = value('insuranceExpiry');
+  const card = formData.get('insuranceCard');
+  const hasCard = card instanceof File && card.size > 0;
+
+  // Both checks run here as well as in the form, because a form control is
+  // not a security boundary.
+  if (insurer && !insuranceExpiry) {
+    return { error: 'Add the insurance expiry date.' };
+  }
+  if (insurer && !hasCard) {
+    return { error: 'Attach a photo or PDF of the insurance card.' };
+  }
+
   const body: Record<string, unknown> = { fullName, mobile };
-  for (const key of [
-    'fullNameAr',
-    'gender',
-    'nationalId',
-    'bloodType',
-    'allergies',
-    'chronicConditions',
-    'insuranceProvider',
-    'insuranceNumber',
-  ] as const) {
+  for (const key of ['fullNameAr', 'gender', 'nationalId', 'chronicConditions'] as const) {
     const found = value(key);
     if (found) body[key] = found;
+  }
+  if (insurer) {
+    body.insuranceProvider = insurer;
+    body.insuranceExpiry = new Date(insuranceExpiry!).toISOString();
   }
 
   // Age is derived from the date of birth rather than typed, so it cannot
@@ -130,6 +139,43 @@ export async function registerPatientAction(
     return { error: error instanceof ApiError ? error.message : 'Could not register the patient.' };
   }
 
+  if (hasCard) {
+    const upload = new FormData();
+    upload.append('file', card as File);
+    try {
+      await apiUpload(`/patients/${created.id}/documents?kind=INSURANCE_CARD`, upload);
+    } catch (error) {
+      // The record exists; say so plainly rather than pretending it failed,
+      // and let staff attach the card from the record.
+      const detail = error instanceof ApiError ? error.message : 'the upload failed';
+      return { error: `${fullName} was registered, but the card was not saved: ${detail}` };
+    }
+  }
+
   revalidatePath('/patients');
   redirect(`/patients?selected=${created.id}`);
+}
+
+/** Attaches a document to an existing patient record. */
+export async function uploadPatientDocumentAction(
+  _prev: { error?: string } | null,
+  formData: FormData,
+): Promise<{ error?: string }> {
+  const patientId = String(formData.get('patientId') ?? '');
+  const file = formData.get('file');
+  if (!patientId) return { error: 'Missing patient.' };
+  if (!(file instanceof File) || file.size === 0) return { error: 'Choose a file to upload.' };
+
+  const kind = String(formData.get('kind') ?? 'INSURANCE_CARD');
+  const upload = new FormData();
+  upload.append('file', file);
+
+  try {
+    await apiUpload(`/patients/${patientId}/documents?kind=${encodeURIComponent(kind)}`, upload);
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not upload the file.' };
+  }
+
+  revalidatePath('/patients');
+  return {};
 }

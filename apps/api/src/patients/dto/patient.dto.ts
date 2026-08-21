@@ -2,7 +2,6 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
-  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -48,9 +47,6 @@ export class CreatePatientDto {
   @IsOptional() @IsString() @MaxLength(120)
   insuranceProvider?: string;
 
-  @IsOptional() @IsString() @MaxLength(80)
-  insuranceNumber?: string;
-
   @IsOptional() @IsDateString()
   insuranceExpiry?: string;
 
@@ -59,13 +55,6 @@ export class CreatePatientDto {
 
   @IsOptional() @IsString() @MaxLength(40)
   nationalId?: string;
-
-  @IsOptional() @IsIn(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'])
-  bloodType?: string;
-
-  /** Comma-separated free text; coding these properly is a separate decision. */
-  @IsOptional() @IsString() @MaxLength(500)
-  allergies?: string;
 
   @IsOptional() @IsString() @MaxLength(500)
   chronicConditions?: string;

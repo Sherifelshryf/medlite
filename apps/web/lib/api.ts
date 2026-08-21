@@ -97,3 +97,24 @@ export async function login(email: string, password: string): Promise<void> {
   if (!response.ok) throw new ApiError(response.status, await messageOf(response));
   await storeSession(await response.json());
 }
+
+/**
+ * Multipart upload. Kept separate from api() because it must not set a JSON
+ * content type: the boundary has to come from the runtime's FormData.
+ */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const token = await readAccessToken();
+
+  const response = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(await clientAddress()),
+    },
+    body: form,
+    cache: 'no-store',
+  });
+
+  if (!response.ok) throw new ApiError(response.status, await messageOf(response));
+  return (await response.json()) as T;
+}

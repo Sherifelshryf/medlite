@@ -329,16 +329,50 @@ model Patient {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  provider         Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  referredByDoctor Doctor?          @relation("PatientReferredByDoctor", fields: [referredByDoctorId], references: [id], onDelete: SetNull)
+  provider         Provider          @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  referredByDoctor Doctor?           @relation("PatientReferredByDoctor", fields: [referredByDoctorId], references: [id], onDelete: SetNull)
   appointments     Appointment[]
   packages         PatientPackage[]
+  documents        PatientDocument[]
 
   @@unique([providerId, code])
   @@unique([providerId, mobile])
   @@index([providerId])
   @@index([providerId, fullName])
   @@map("patients")
+}
+
+/// What a stored file is, so the record can show the right one in the right
+/// place rather than an undifferentiated pile of attachments.
+enum DocumentKind {
+  INSURANCE_CARD
+  NATIONAL_ID
+  REFERRAL
+  OTHER
+}
+
+/// Scanned patient paperwork. Files are never served from the web root: the
+/// bytes live outside it and are streamed through an authorised, tenant-scoped
+/// endpoint, because an insurance card is identity documentation.
+model PatientDocument {
+  id           String       @id @default(uuid()) @db.Uuid
+  providerId   String       @db.Uuid
+  patientId    String       @db.Uuid
+  kind         DocumentKind @default(OTHER)
+  /// Name as uploaded, kept for display only and never used as a path.
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  /// Opaque generated key; the caller never learns the storage layout.
+  storageKey   String       @unique
+  uploadedById String?      @db.Uuid
+  createdAt    DateTime     @default(now())
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([providerId])
+  @@index([patientId, kind])
+  @@map("patient_documents")
 }
 
 // ----------------------------------------------------------- reservations

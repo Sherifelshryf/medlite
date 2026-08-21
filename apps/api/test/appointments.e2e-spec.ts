@@ -73,7 +73,7 @@ describe('Appointments (e2e)', () => {
 
     patientAId = (await prisma.patient.findFirstOrThrow({ where: { providerId: providerAId } })).id;
     branchAId = (
-      await prisma.branch.findFirstOrThrow({ where: { providerId: providerAId, name: 'Main branch' } })
+      await prisma.branch.findFirstOrThrow({ where: { providerId: providerAId, name: 'Nasr City branch' } })
     ).id;
     clinicAId = (
       await prisma.clinic.findFirstOrThrow({ where: { providerId: providerAId, branchId: branchAId } })
@@ -91,7 +91,7 @@ describe('Appointments (e2e)', () => {
     consultationDuration = visitType.durationMin;
 
     tokenA = await login('admin@care-clinic.test');
-    tokenB = await login('admin@noor-medical.test');
+    tokenB = await login('admin@nile-medical.test');
     receptionToken = await login('reception@care-clinic.test');
 
     // Scan past the seeded window (which ends at +7 days) for a working day
@@ -282,7 +282,7 @@ describe('Appointments (e2e)', () => {
 
   describe('tenant boundaries', () => {
     it("rejects another provider's patient", async () => {
-      const providerB = await prisma.provider.findUniqueOrThrow({ where: { slug: 'noor-medical' } });
+      const providerB = await prisma.provider.findUniqueOrThrow({ where: { slug: 'nile-medical' } });
       const patientB = await prisma.patient.findFirstOrThrow({
         where: { providerId: providerB.id },
       });
@@ -295,7 +295,7 @@ describe('Appointments (e2e)', () => {
     });
 
     it("rejects another provider's doctor", async () => {
-      const providerB = await prisma.provider.findUniqueOrThrow({ where: { slug: 'noor-medical' } });
+      const providerB = await prisma.provider.findUniqueOrThrow({ where: { slug: 'nile-medical' } });
       const doctorB = await prisma.doctor.findFirstOrThrow({ where: { providerId: providerB.id } });
 
       await book(tokenA, { ...baseBooking(slots[6].start), doctorId: doctorB.id }).expect(404);

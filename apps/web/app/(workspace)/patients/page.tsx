@@ -7,12 +7,24 @@ import type { Paged, PatientSummary } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatusPill } from '@/components/ui';
 import { PatientSearch } from './patient-search';
+import { UploadDocument } from './upload-document';
 
 export const dynamic = 'force-dynamic';
+
+interface PatientDocument {
+  id: string;
+  kind: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
 
 interface PatientDetail extends PatientSummary {
   notes: string | null;
   dateOfBirth: string | null;
+  chronicConditions: string | null;
+  documents: PatientDocument[];
   appointments: {
     id: string;
     scheduledAt: string;
@@ -101,11 +113,12 @@ export default async function PatientsPage({
                           {patient.ageYears ? `${patient.ageYears} ${t.age.toLowerCase()}` : '—'} ·{' '}
                           {patient.mobile}
                         </p>
-                        {patient.allergies && (
-                          <p className="mt-0.5 truncate text-[11px] font-bold text-[color:var(--color-danger)]">
-                            ⚠ {patient.allergies}
-                          </p>
-                        )}
+                        {patient.insuranceExpiry &&
+                          new Date(patient.insuranceExpiry).getTime() < Date.now() + 30 * 86_400_000 && (
+                            <p className="mt-0.5 truncate text-[11px] font-bold text-[color:var(--color-warn)]">
+                              ⚠ {t.expiresOn} {patient.insuranceExpiry.slice(0, 10)}
+                            </p>
+                          )}
                       </div>
                       {patient.insuranceProvider && (
                         <span className="hidden shrink-0 rounded-md bg-[color:var(--color-info-soft)] px-2 py-1 text-[11px] font-bold text-[color:var(--color-info)] sm:block">
@@ -138,7 +151,7 @@ export default async function PatientsPage({
 
                 <div className="grid gap-3 sm:grid-cols-4">
                   <Fact label={t.gender} value={selected.gender ?? '—'} />
-                  <Fact label={t.bloodType} value={selected.bloodType ?? '—'} tone="danger" />
+                  <Fact label={t.age} value={selected.ageYears ? String(selected.ageYears) : '—'} />
                   <Fact label={t.nationalId} value={selected.nationalId ?? '—'} />
                   <Fact
                     label={t.appointments}
@@ -147,32 +160,11 @@ export default async function PatientsPage({
                   />
                 </div>
 
-                {/* Allergies come first: it is the fact most likely to change
-                    what a clinician does next. */}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ChipList
-                    label={t.allergies}
-                    value={selected.allergies}
-                    empty={t.noAllergies}
-                    tone="danger"
-                  />
-                  <ChipList
-                    label={t.chronicConditions}
-                    value={selected.chronicConditions}
-                    empty={t.noAllergies}
-                    tone="warn"
-                  />
-                </div>
-
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Fact
-                    label={t.insurance}
-                    value={
-                      selected.insuranceProvider
-                        ? `${selected.insuranceProvider}${selected.insuranceNumber ? ` · ${selected.insuranceNumber}` : ''}`
-                        : '—'
-                    }
-                    tone="info"
+                    label={t.chronicConditions}
+                    value={selected.chronicConditions ?? t.noneRecorded}
+                    tone={selected.chronicConditions ? 'warn' : 'plain'}
                   />
                   <Fact
                     label={t.referredBy}
@@ -181,6 +173,20 @@ export default async function PatientsPage({
                 </div>
               </div>
             </Card>
+
+            <InsurancePanel
+              patient={selected}
+              labels={{
+                insurance: t.insurance,
+                expiresOn: t.expiresOn,
+                expired: t.expired,
+                viewCard: t.viewCard,
+                noDocuments: t.noDocuments,
+                documents: t.documents,
+                noInsurance: t.noInsurance,
+                uploadCard: t.uploadCard,
+              }}
+            />
 
             <Card>
               <CardHeader icon="package" title={t.activePackages} />
@@ -247,46 +253,133 @@ export default async function PatientsPage({
   );
 }
 
-function ChipList({
-  label,
-  value,
-  empty,
-  tone,
+function InsurancePanel({
+  patient,
+  labels,
 }: {
-  label: string;
-  value: string | null;
-  empty: string;
-  tone: 'danger' | 'warn';
+  patient: PatientDetail;
+  labels: {
+    insurance: string;
+    expiresOn: string;
+    expired: string;
+    viewCard: string;
+    noDocuments: string;
+    documents: string;
+    noInsurance: string;
+    uploadCard: string;
+  };
 }) {
-  const entries = (value ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-
-  const styles =
-    tone === 'danger'
-      ? 'border-red-200 bg-[color:var(--color-danger-soft)]'
-      : 'border-amber-200 bg-[color:var(--color-warn-soft)]';
-  const chip =
-    tone === 'danger'
-      ? 'bg-white text-[color:var(--color-danger)] ring-1 ring-red-200'
-      : 'bg-white text-[color:var(--color-warn)] ring-1 ring-amber-200';
+  const cards = patient.documents.filter((doc) => doc.kind === 'INSURANCE_CARD');
+  const others = patient.documents.filter((doc) => doc.kind !== 'INSURANCE_CARD');
+  const expiry = patient.insuranceExpiry ? new Date(patient.insuranceExpiry) : null;
+  const hasExpired = expiry !== null && expiry.getTime() < Date.now();
 
   return (
-    <div className={`rounded-lg border p-3 ${entries.length ? styles : 'border-line bg-subtle'}`}>
-      <p className="text-[11px] font-bold tracking-wide text-faint uppercase">{label}</p>
-      {entries.length === 0 ? (
-        <p className="mt-1 text-sm text-muted">{empty}</p>
-      ) : (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {entries.map((entry) => (
-            <span key={entry} className={`rounded px-2 py-0.5 text-xs font-bold ${chip}`}>
-              {entry}
+    <Card>
+      <CardHeader
+        icon="shield"
+        title={labels.insurance}
+        subtitle={patient.insuranceProvider ?? labels.noInsurance}
+        action={
+          expiry && (
+            <span
+              className={`rounded-md px-2 py-1 text-xs font-bold ${
+                hasExpired
+                  ? 'bg-[color:var(--color-danger-soft)] text-[color:var(--color-danger)]'
+                  : 'bg-[color:var(--color-brand-soft)] text-[color:var(--color-brand)]'
+              }`}
+            >
+              {hasExpired ? labels.expired : labels.expiresOn} {patient.insuranceExpiry?.slice(0, 10)}
             </span>
-          ))}
-        </div>
+          )
+        }
+      />
+
+      <div className="p-5">
+        {patient.documents.length === 0 ? (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">{labels.noDocuments}</p>
+            <UploadDocument patientId={patient.id} label={labels.uploadCard} />
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {cards.map((doc) => (
+              <DocumentCard key={doc.id} patientId={patient.id} doc={doc} label={labels.viewCard} />
+            ))}
+            {others.length > 0 && (
+              <ul className="space-y-1.5 border-t border-line pt-3">
+                {others.map((doc) => (
+                  <li key={doc.id}>
+                    <a
+                      href={`/app/documents/${patient.id}/${doc.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-medium text-[color:var(--color-brand)] hover:underline"
+                    >
+                      {doc.originalName}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Images render inline so the card can be read at a glance; PDFs get a link,
+ * because embedding an untrusted PDF viewer buys nothing here.
+ */
+function DocumentCard({
+  patientId,
+  doc,
+  label,
+}: {
+  patientId: string;
+  doc: PatientDocument;
+  label: string;
+}) {
+  const href = `/app/documents/${patientId}/${doc.id}`;
+  const isImage = doc.mimeType.startsWith('image/');
+
+  return (
+    <figure className="overflow-hidden rounded-lg border border-line">
+      {isImage ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="grid min-h-40 place-items-center bg-canvas p-3"
+        >
+          {/* Deliberately a plain <img>: next/image would proxy through the
+              optimiser and cache an identity document. The container keeps a
+              minimum height so an unusually small scan still reads as a card. */}
+          <img
+            src={href}
+            alt={doc.originalName}
+            className="max-h-64 w-auto max-w-full rounded object-contain shadow-sm"
+          />
+        </a>
+      ) : (
+        <div className="grid place-items-center bg-canvas py-10 text-sm text-muted">PDF</div>
       )}
-    </div>
+      <figcaption className="flex items-center justify-between gap-3 border-t border-line px-3 py-2">
+        <span className="truncate text-xs text-muted">
+          {doc.originalName} · {Math.max(1, Math.round(doc.sizeBytes / 1024))} KB
+        </span>
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="shrink-0 text-xs font-bold text-[color:var(--color-brand)] hover:underline"
+        >
+          {label} →
+        </a>
+      </figcaption>
+    </figure>
   );
 }
 
@@ -297,13 +390,14 @@ function Fact({
 }: {
   label: string;
   value: string;
-  tone?: 'plain' | 'info' | 'brand' | 'danger';
+  tone?: 'plain' | 'info' | 'brand' | 'danger' | 'warn';
 }) {
   const styles = {
     plain: 'border-line bg-subtle',
     info: 'border-blue-100 bg-[color:var(--color-info-soft)]',
     brand: 'border-[color:var(--color-brand-ring)] bg-[color:var(--color-brand-soft)]',
     danger: 'border-red-200 bg-[color:var(--color-danger-soft)]',
+    warn: 'border-amber-200 bg-[color:var(--color-warn-soft)]',
   }[tone];
 
   return (

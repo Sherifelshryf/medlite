@@ -16,7 +16,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 const PASSWORD = 'NabtaDemo!2026';
 
 const A = { admin: 'admin@care-clinic.test', reception: 'reception@care-clinic.test', slug: 'care-clinic' };
-const B = { admin: 'admin@noor-medical.test', reception: 'reception@noor-medical.test', slug: 'noor-medical' };
+const B = { admin: 'admin@nile-medical.test', reception: 'reception@nile-medical.test', slug: 'nile-medical' };
 
 describe('Cross-provider isolation (e2e)', () => {
   let app: INestApplication;
@@ -283,5 +283,134 @@ describe('Audit trail isolation (e2e)', () => {
 
   it('requires authentication', async () => {
     await request(app.getHttpServer()).get('/v1/audit-logs').expect(401);
+  });
+});
+
+/**
+ * Stored documents are scanned identity paperwork, so the boundary around them
+ * matters more than for ordinary records.
+ */
+describe('Patient documents (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let tokenA: string;
+  let tokenB: string;
+  let patientAId: string;
+  let documentId: string;
+
+  const onePixelPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const providerA = await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } });
+    patientAId = (await prisma.patient.findFirstOrThrow({ where: { providerId: providerA.id } })).id;
+
+    tokenA = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({ email: A.admin, password: PASSWORD })
+        .expect(200)
+    ).body.accessToken;
+    tokenB = (
+      await request(app.getHttpServer())
+        .post('/v1/auth/login')
+        .send({ email: B.admin, password: PASSWORD })
+        .expect(200)
+    ).body.accessToken;
+  });
+
+  afterAll(async () => {
+    if (documentId) {
+      await request(app.getHttpServer())
+        .delete(`/v1/patients/${patientAId}/documents/${documentId}`)
+        .set('Authorization', `Bearer ${tokenA}`);
+    }
+    await app?.close();
+  });
+
+  it('accepts an image and returns it unchanged', async () => {
+    const created = await request(app.getHttpServer())
+      .post(`/v1/patients/${patientAId}/documents?kind=INSURANCE_CARD`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('file', onePixelPng, { filename: 'card.png', contentType: 'image/png' })
+      .expect(201);
+
+    documentId = created.body.id;
+    expect(created.body.kind).toBe('INSURANCE_CARD');
+
+    const fetched = await request(app.getHttpServer())
+      .get(`/v1/patients/${patientAId}/documents/${documentId}/content`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+
+    expect(fetched.headers['content-type']).toContain('image/png');
+    expect(fetched.headers['cache-control']).toContain('no-store');
+    expect(Buffer.from(fetched.body).equals(onePixelPng)).toBe(true);
+  });
+
+  it('refuses a file type that is not a scan', async () => {
+    await request(app.getHttpServer())
+      .post(`/v1/patients/${patientAId}/documents`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('file', Buffer.from('#!/bin/sh\necho hi\n'), {
+        filename: 'run.sh',
+        contentType: 'application/x-sh',
+      })
+      .expect(400);
+  });
+
+  it("will not read another provider's document", async () => {
+    await request(app.getHttpServer())
+      .get(`/v1/patients/${patientAId}/documents/${documentId}/content`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .expect(404);
+  });
+
+  it("will not attach a document to another provider's patient", async () => {
+    await request(app.getHttpServer())
+      .post(`/v1/patients/${patientAId}/documents`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .attach('file', onePixelPng, { filename: 'card.png', contentType: 'image/png' })
+      .expect(404);
+  });
+
+  it('requires authentication to read a document', async () => {
+    await request(app.getHttpServer())
+      .get(`/v1/patients/${patientAId}/documents/${documentId}/content`)
+      .expect(401);
+  });
+
+  it('refuses an insurer without an expiry date', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/v1/patients')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ fullName: 'Insurance Rule', mobile: `0100${Date.now().toString().slice(-7)}`, insuranceProvider: 'Misr Insurance' })
+      .expect(400);
+
+    expect(res.body.message).toMatch(/expiry/i);
+  });
+
+  it('accepts an insurer together with an expiry date', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/v1/patients')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        fullName: 'Insurance Rule',
+        mobile: `0101${Date.now().toString().slice(-7)}`,
+        insuranceProvider: 'Misr Insurance',
+        insuranceExpiry: '2027-06-30',
+      })
+      .expect(201);
+
+    await prisma.patient.delete({ where: { id: created.body.id } });
   });
 });

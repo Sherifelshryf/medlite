@@ -67,9 +67,28 @@ Writes are best-effort: an audit failure is logged but never fails the action
 it describes. Currently covers login, password reset request/completion, and
 patient create/update; extend it as each module lands.
 
-## Not yet implemented
+## Stored documents
 
-- Document/file storage (private object storage, upload validation).
+Scanned patient paperwork (insurance cards) is held outside the web root, in
+`storage/` with 0700 permissions and 0600 files. Nothing about it is reachable
+by URL:
+
+- Filenames are generated; the uploaded name is stored for display only and
+  never used as a path.
+- Only JPEG, PNG, WebP, HEIC and PDF are accepted, up to 8 MB, checked
+  server-side.
+- Reads go through an authenticated, permission-checked, tenant-scoped
+  endpoint that re-verifies the document belongs to the caller's provider.
+  Another tenant gets 404; an anonymous request gets 401.
+- Responses carry `no-store`, `nosniff`, and a restrictive CSP.
+- Uploads, reads, and deletions are all written to the audit log.
+
+The layout is deliberately S3-shaped (provider prefix plus opaque key) so it
+can move to object storage without changing callers.
+
+**`storage/` must be included in backups** — it is not in the database.
+
+## Not yet implemented
 - Automated backups, off-site copies, and a rehearsed restore.
 - Monitoring and alerting for errors, resources, and backup failures.
 - Secrets management beyond a `.env` file with 600 permissions.
