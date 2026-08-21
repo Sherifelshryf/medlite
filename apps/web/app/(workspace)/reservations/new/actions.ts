@@ -57,7 +57,14 @@ export async function createAppointmentAction(
   const fee = value('fee');
   if (fee) body.fee = Number(fee);
 
-  for (const field of ['medication', 'vaccination', 'insuranceProvider', 'notes'] as const) {
+  for (const field of [
+    'medication',
+    'vaccination',
+    'insuranceProvider',
+    'notes',
+    'priority',
+    'deliveryMode',
+  ] as const) {
     const found = value(field);
     if (found) body[field] = found;
   }

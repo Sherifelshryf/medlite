@@ -57,6 +57,8 @@ export class AppointmentsService {
       ...(query.visitTypeId && { visitTypeId: query.visitTypeId }),
       ...(query.patientId && { patientId: query.patientId }),
       ...(query.status && { status: query.status }),
+      ...(query.priority && { priority: query.priority }),
+      ...(query.deliveryMode && { deliveryMode: query.deliveryMode }),
       ...(q && {
         patient: {
           is: {
@@ -77,7 +79,7 @@ export class AppointmentsService {
     const [items, total] = await Promise.all([
       this.prisma.appointment.findMany({
         where,
-        orderBy: { scheduledAt: 'asc' },
+        orderBy: [{ scheduledAt: 'asc' }, { priority: 'asc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: LIST_INCLUDE,
@@ -128,6 +130,8 @@ export class AppointmentsService {
           durationMin,
           fee,
           status: AppointmentStatus.SCHEDULED,
+          priority: dto.priority ?? undefined,
+          deliveryMode: dto.deliveryMode ?? undefined,
           medication: dto.medication ?? null,
           vaccination: dto.vaccination ?? null,
           insuranceProvider: dto.insuranceProvider ?? null,
@@ -180,6 +184,8 @@ export class AppointmentsService {
         ...(dto.insuranceProvider !== undefined && { insuranceProvider: dto.insuranceProvider }),
         ...(dto.insuranceExpiry !== undefined && { insuranceExpiry: new Date(dto.insuranceExpiry) }),
         ...(dto.notes !== undefined && { notes: dto.notes }),
+        ...(dto.priority !== undefined && { priority: dto.priority }),
+        ...(dto.deliveryMode !== undefined && { deliveryMode: dto.deliveryMode }),
       },
     });
 

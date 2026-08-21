@@ -25,6 +25,11 @@ interface Labels {
   addPatient: string;
   search: string;
   create: string;
+  priority: string;
+  deliveryMode: string;
+  chiefComplaint: string;
+  priorities: { value: string; label: string }[];
+  deliveryModes: { value: string; label: string }[];
 }
 
 export function AppointmentForm({
@@ -178,9 +183,37 @@ export function AppointmentForm({
           <Select label={labels.clinic} value={clinicId} onChange={setClinicId}
             options={clinics.map((c) => ({ value: c.id, label: c.name }))} />
           <Select label={labels.doctor} value={doctorId} onChange={setDoctorId}
-            options={doctors.map((d) => ({ value: d.id, label: d.fullName }))} />
+            options={doctors.map((d) => ({
+              value: d.id,
+              label: d.consultationFee
+                ? `${d.fullName} — ${Number(d.consultationFee).toLocaleString()} ${reference.provider.currency}`
+                : d.fullName,
+            }))} />
           <Select label={labels.visitType} value={visitTypeId} onChange={setVisitTypeId}
             options={reference.visitTypes.map((v) => ({ value: v.id, label: `${v.name} · ${v.durationMin}m` }))} />
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">{labels.priority}</span>
+            <select name="priority" defaultValue="ROUTINE" className={field}>
+              {labels.priorities.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">{labels.deliveryMode}</span>
+            <select name="deliveryMode" defaultValue="IN_PERSON" className={field}>
+              {labels.deliveryModes.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
 
@@ -226,10 +259,20 @@ export function AppointmentForm({
         </div>
       </section>
 
-      {/* Advanced fields stay folded away until they are relevant. */}
+      <section className="rounded-2xl border border-line bg-surface p-5">
+        <h2 className="mb-3 font-semibold">4 · {labels.chiefComplaint}</h2>
+        <textarea
+          name="notes"
+          rows={3}
+          placeholder="e.g. Routine blood pressure check, follow-up ultrasound, fever…"
+          className={`${field} resize-y`}
+        />
+      </section>
+
+      {/* Remaining fields stay folded away until they are relevant. */}
       <details className="rounded-2xl border border-line bg-surface p-5">
         <summary className="cursor-pointer font-semibold">
-          4 · Fees, medication, vaccination & insurance
+          5 · Fees, medication, vaccination &amp; insurance
         </summary>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <Text name="fee" label={`${labels.fee} (${reference.provider.currency})`}
@@ -239,7 +282,6 @@ export function AppointmentForm({
           <Text name="insuranceProvider" label="Insurance"
             defaultValue={patient?.insuranceProvider ?? ''} />
           <Text name="insuranceExpiry" label="Insurance expiry" type="date" />
-          <Text name="notes" label="Notes" />
         </div>
       </details>
 

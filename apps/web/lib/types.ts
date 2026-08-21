@@ -14,6 +14,13 @@ export interface PatientSummary {
   id: string;
   code: string;
   fullName: string;
+  fullNameAr: string | null;
+  gender: string | null;
+  bloodType: string | null;
+  nationalId: string | null;
+  allergies: string | null;
+  chronicConditions: string | null;
+  insuranceNumber: string | null;
   mobile: string;
   ageYears: number | null;
   insuranceProvider: string | null;
@@ -30,11 +37,16 @@ export type AppointmentStatus =
   | 'CANCELLED'
   | 'NO_SHOW';
 
+export type TriagePriority = 'ROUTINE' | 'URGENT' | 'EMERGENCY' | 'FOLLOW_UP';
+export type DeliveryMode = 'IN_PERSON' | 'TELEHEALTH' | 'HOME_VISIT';
+
 export interface Appointment {
   id: string;
   scheduledAt: string;
   durationMin: number;
   status: AppointmentStatus;
+  priority: TriagePriority;
+  deliveryMode: DeliveryMode;
   fee: string | null;
   medication: string | null;
   vaccination: string | null;
@@ -86,6 +98,8 @@ export interface Reference {
     specialty: string | null;
     clinicId: string | null;
     employmentType: 'FULL_TIME' | 'PART_TIME';
+    consultationFee: string | null;
+    room: string | null;
   }[];
   visitTypes: {
     id: string;
@@ -121,6 +135,9 @@ export interface DoctorRow {
   email: string | null;
   employmentType: 'FULL_TIME' | 'PART_TIME';
   medicationNotes: string | null;
+  consultationFee: string | null;
+  licenceNumber: string | null;
+  room: string | null;
   clinic: { id: string; name: string; branchId: string } | null;
   status: DoctorStatus;
   todaysBookings: number;

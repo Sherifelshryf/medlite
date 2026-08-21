@@ -5,7 +5,16 @@ import { readLocale } from '@/lib/locale';
 import { dict, STATUS_LABEL } from '@/lib/i18n';
 import type { Appointment, AppointmentDetail, DoctorRow, Paged } from '@/lib/types';
 import { Icon } from '@/components/icons';
-import { Avatar, Card, Code, EmptyState, PageHeaderCard, StatusPill } from '@/components/ui';
+import {
+  Avatar,
+  Card,
+  Code,
+  DeliveryTag,
+  EmptyState,
+  PageHeaderCard,
+  PriorityBadge,
+  StatusPill,
+} from '@/components/ui';
 import { QueueAction } from '../queue-actions';
 import { Filters } from './filters';
 import { DetailPanel } from './detail-panel';
@@ -126,8 +135,11 @@ export default async function ReservationsPage({
                           >
                             <Avatar name={appointment.patient.fullName} size="sm" />
                             <span className="min-w-0">
-                              <span className="block truncate font-semibold">
-                                {appointment.patient.fullName}
+                              <span className="flex items-center gap-1.5">
+                                <span className="truncate font-semibold">
+                                  {appointment.patient.fullName}
+                                </span>
+                                <PriorityBadge priority={appointment.priority} locale={locale} />
                               </span>
                               <span className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap">
                                 <Code>{appointment.patient.code}</Code>
@@ -144,9 +156,10 @@ export default async function ReservationsPage({
 
                         <td className="px-4 py-3 align-top">
                           <StatusPill status={appointment.status} locale={locale} />
-                          {appointment.visitType && (
-                            <p className="mt-1 text-xs text-muted">{appointment.visitType.name}</p>
-                          )}
+                          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                            {appointment.visitType?.name}
+                            <DeliveryTag mode={appointment.deliveryMode} locale={locale} />
+                          </p>
                         </td>
 
                         <td className="px-4 py-3 text-end align-top">

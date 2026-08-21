@@ -5,7 +5,18 @@ import { readLocale } from '@/lib/locale';
 import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
 import type { Appointment, DaySummary, DoctorRow, Paged, PatientSummary } from '@/lib/types';
 import { Icon } from '@/components/icons';
-import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatCard, StatusPill } from '@/components/ui';
+import {
+  Avatar,
+  Card,
+  CardHeader,
+  Code,
+  DeliveryTag,
+  EmptyState,
+  PageHeaderCard,
+  PriorityBadge,
+  StatCard,
+  StatusPill,
+} from '@/components/ui';
 import { QueueAction } from './queue-actions';
 
 export const dynamic = 'force-dynamic';
@@ -32,7 +43,10 @@ export default async function DashboardPage() {
   ]);
 
   // The queue is the day's live work: everyone not yet finished or cancelled.
-  const queue = day.items.filter((a) => ['WAITING', 'IN_CLINIC', 'SCHEDULED'].includes(a.status));
+  const RANK: Record<string, number> = { EMERGENCY: 0, URGENT: 1, FOLLOW_UP: 2, ROUTINE: 3 };
+  const queue = day.items
+    .filter((a) => ['WAITING', 'IN_CLINIC', 'SCHEDULED'].includes(a.status))
+    .sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.scheduledAt.localeCompare(b.scheduledAt));
   const onDuty = doctors.filter((d) => d.status !== 'OFF_DUTY');
   const availableNow = doctors.filter((d) => d.status === 'AVAILABLE');
 
@@ -148,6 +162,8 @@ export default async function DashboardPage() {
                           {appointment.patient.fullName}
                         </Link>
                         <Code>{appointment.patient.code}</Code>
+                        <PriorityBadge priority={appointment.priority} locale={locale} />
+                        <DeliveryTag mode={appointment.deliveryMode} locale={locale} />
                       </div>
                       <p className="truncate text-xs text-muted">
                         {appointment.doctor.fullName} · {appointment.clinic.name}

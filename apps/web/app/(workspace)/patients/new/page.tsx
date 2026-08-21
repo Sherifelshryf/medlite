@@ -7,17 +7,29 @@ export const dynamic = 'force-dynamic';
 
 export default async function RegisterPatientPage() {
   const t = dict(await readLocale());
+
   return (
     <main className="space-y-4 p-4 lg:p-6">
-      <PageHeaderCard title={t.registerPatient} subtitle={t.patients} />
+      <PageHeaderCard title={t.registerPatient} subtitle={t.intakeSubtitle} />
       <RegisterPatientForm
+        submitLabel={t.completeIntake}
+        cancelHref="/patients"
         labels={{
-          fullName: t.patient,
+          fullName: t.fullNameEn,
+          fullNameAr: t.fullNameAr,
+          gender: t.gender,
+          dateOfBirth: t.dateOfBirth,
+          bloodType: t.bloodType,
+          nationalId: t.nationalId,
           mobile: t.mobile,
-          age: t.age,
+          allergies: t.allergies,
+          chronicConditions: t.chronicConditions,
           insurance: t.insurance,
-          referredBy: t.referredBy,
-          submit: t.registerPatient,
+          policyNumber: t.policyNumber,
+          female: t.female,
+          male: t.male,
+          other: t.other,
+          selectOne: t.selectOne,
         }}
       />
     </main>

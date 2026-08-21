@@ -79,7 +79,7 @@ export async function cancelAppointmentAction(id: string, reason?: string): Prom
   return {};
 }
 
-/** Registers a patient from the standalone page and opens their new record. */
+/** Registers a patient from the intake form and opens their new record. */
 export async function registerPatientAction(
   _prev: { error?: string } | null,
   formData: FormData,
@@ -95,19 +95,37 @@ export async function registerPatientAction(
   if (!fullName || fullName.length < 2) return { error: 'Enter the patient name.' };
   if (!mobile || mobile.length < 6) return { error: 'Enter a valid mobile number.' };
 
-  const age = value('ageYears');
+  const body: Record<string, unknown> = { fullName, mobile };
+  for (const key of [
+    'fullNameAr',
+    'gender',
+    'nationalId',
+    'bloodType',
+    'allergies',
+    'chronicConditions',
+    'insuranceProvider',
+    'insuranceNumber',
+  ] as const) {
+    const found = value(key);
+    if (found) body[key] = found;
+  }
+
+  // Age is derived from the date of birth rather than typed, so it cannot
+  // silently go stale.
+  const dob = value('dateOfBirth');
+  if (dob) {
+    body.dateOfBirth = dob;
+    const born = new Date(dob);
+    const now = new Date();
+    let age = now.getFullYear() - born.getFullYear();
+    const monthDelta = now.getMonth() - born.getMonth();
+    if (monthDelta < 0 || (monthDelta === 0 && now.getDate() < born.getDate())) age -= 1;
+    if (age >= 0 && age <= 130) body.ageYears = age;
+  }
+
   let created: { id: string };
   try {
-    created = await api<{ id: string }>('/patients', {
-      method: 'POST',
-      body: JSON.stringify({
-        fullName,
-        mobile,
-        ...(age ? { ageYears: Number(age) } : {}),
-        ...(value('insuranceProvider') ? { insuranceProvider: value('insuranceProvider') } : {}),
-        ...(value('referredByText') ? { referredByText: value('referredByText') } : {}),
-      }),
-    });
+    created = await api<{ id: string }>('/patients', { method: 'POST', body: JSON.stringify(body) });
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : 'Could not register the patient.' };
   }

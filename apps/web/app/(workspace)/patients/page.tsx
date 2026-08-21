@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 
 interface PatientDetail extends PatientSummary {
   notes: string | null;
+  dateOfBirth: string | null;
   appointments: {
     id: string;
     scheduledAt: string;
@@ -100,6 +101,11 @@ export default async function PatientsPage({
                           {patient.ageYears ? `${patient.ageYears} ${t.age.toLowerCase()}` : '—'} ·{' '}
                           {patient.mobile}
                         </p>
+                        {patient.allergies && (
+                          <p className="mt-0.5 truncate text-[11px] font-bold text-[color:var(--color-danger)]">
+                            ⚠ {patient.allergies}
+                          </p>
+                        )}
                       </div>
                       {patient.insuranceProvider && (
                         <span className="hidden shrink-0 rounded-md bg-[color:var(--color-info-soft)] px-2 py-1 text-[11px] font-bold text-[color:var(--color-info)] sm:block">
@@ -123,17 +129,56 @@ export default async function PatientsPage({
                 subtitle={`${selected.mobile}${selected.ageYears ? ` · ${selected.ageYears}` : ''}`}
                 action={<Code>{selected.code}</Code>}
               />
-              <div className="grid gap-3 p-5 sm:grid-cols-3">
-                <Fact label={t.insurance} value={selected.insuranceProvider ?? '—'} tone="info" />
-                <Fact
-                  label={t.referredBy}
-                  value={selected.referredByDoctor?.fullName ?? selected.referredByText ?? '—'}
-                />
-                <Fact
-                  label={t.appointments}
-                  value={String(selected.appointments.length)}
-                  tone="brand"
-                />
+              <div className="space-y-3 p-5">
+                {selected.fullNameAr && (
+                  <p dir="rtl" className="text-sm font-semibold text-body">
+                    {selected.fullNameAr}
+                  </p>
+                )}
+
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <Fact label={t.gender} value={selected.gender ?? '—'} />
+                  <Fact label={t.bloodType} value={selected.bloodType ?? '—'} tone="danger" />
+                  <Fact label={t.nationalId} value={selected.nationalId ?? '—'} />
+                  <Fact
+                    label={t.appointments}
+                    value={String(selected.appointments.length)}
+                    tone="brand"
+                  />
+                </div>
+
+                {/* Allergies come first: it is the fact most likely to change
+                    what a clinician does next. */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <ChipList
+                    label={t.allergies}
+                    value={selected.allergies}
+                    empty={t.noAllergies}
+                    tone="danger"
+                  />
+                  <ChipList
+                    label={t.chronicConditions}
+                    value={selected.chronicConditions}
+                    empty={t.noAllergies}
+                    tone="warn"
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Fact
+                    label={t.insurance}
+                    value={
+                      selected.insuranceProvider
+                        ? `${selected.insuranceProvider}${selected.insuranceNumber ? ` · ${selected.insuranceNumber}` : ''}`
+                        : '—'
+                    }
+                    tone="info"
+                  />
+                  <Fact
+                    label={t.referredBy}
+                    value={selected.referredByDoctor?.fullName ?? selected.referredByText ?? '—'}
+                  />
+                </div>
               </div>
             </Card>
 
@@ -202,6 +247,49 @@ export default async function PatientsPage({
   );
 }
 
+function ChipList({
+  label,
+  value,
+  empty,
+  tone,
+}: {
+  label: string;
+  value: string | null;
+  empty: string;
+  tone: 'danger' | 'warn';
+}) {
+  const entries = (value ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  const styles =
+    tone === 'danger'
+      ? 'border-red-200 bg-[color:var(--color-danger-soft)]'
+      : 'border-amber-200 bg-[color:var(--color-warn-soft)]';
+  const chip =
+    tone === 'danger'
+      ? 'bg-white text-[color:var(--color-danger)] ring-1 ring-red-200'
+      : 'bg-white text-[color:var(--color-warn)] ring-1 ring-amber-200';
+
+  return (
+    <div className={`rounded-lg border p-3 ${entries.length ? styles : 'border-line bg-subtle'}`}>
+      <p className="text-[11px] font-bold tracking-wide text-faint uppercase">{label}</p>
+      {entries.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">{empty}</p>
+      ) : (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {entries.map((entry) => (
+            <span key={entry} className={`rounded px-2 py-0.5 text-xs font-bold ${chip}`}>
+              {entry}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Fact({
   label,
   value,
@@ -209,12 +297,13 @@ function Fact({
 }: {
   label: string;
   value: string;
-  tone?: 'plain' | 'info' | 'brand';
+  tone?: 'plain' | 'info' | 'brand' | 'danger';
 }) {
   const styles = {
     plain: 'border-line bg-subtle',
     info: 'border-blue-100 bg-[color:var(--color-info-soft)]',
     brand: 'border-[color:var(--color-brand-ring)] bg-[color:var(--color-brand-soft)]',
+    danger: 'border-red-200 bg-[color:var(--color-danger-soft)]',
   }[tone];
 
   return (

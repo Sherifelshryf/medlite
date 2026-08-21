@@ -17,7 +17,15 @@ import { TopBar } from './top-bar';
  */
 const NAV: {
   href: string;
-  key: 'dashboard' | 'reservations' | 'patients' | 'doctors' | 'packages' | 'inventory' | 'reports';
+  key:
+    | 'dashboard'
+    | 'reservations'
+    | 'patients'
+    | 'doctors'
+    | 'packages'
+    | 'inventory'
+    | 'reports'
+    | 'auditTrail';
   moduleKey: string;
   permission: string;
   icon: IconName;
@@ -29,6 +37,7 @@ const NAV: {
   { href: '/packages', key: 'packages', moduleKey: 'packages', permission: 'package:view', icon: 'package' },
   { href: '/inventory', key: 'inventory', moduleKey: 'inventory', permission: 'inventory:view', icon: 'box' },
   { href: '/reports', key: 'reports', moduleKey: 'reports', permission: 'report:view', icon: 'chart' },
+  { href: '/audit', key: 'auditTrail', moduleKey: 'audit', permission: 'audit:view', icon: 'shield' },
 ];
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {

@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
-import { STATUS_LABEL } from '@/lib/i18n';
+import { DELIVERY_LABEL, PRIORITY_LABEL, STATUS_LABEL } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { Icon, type IconName } from './icons';
 
@@ -191,5 +191,35 @@ export function EmptyState({ message, hint }: { message: string; hint?: string }
       <p className="text-sm font-medium text-body">{message}</p>
       {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
     </div>
+  );
+}
+
+/* Triage is only worth shouting about when it is not routine. */
+const PRIORITY_STYLE: Record<string, string> = {
+  URGENT: 'bg-[color:var(--color-warn-soft)] text-[color:var(--color-warn)]',
+  EMERGENCY: 'bg-[color:var(--color-danger-soft)] text-[color:var(--color-danger)]',
+  FOLLOW_UP: 'bg-[color:var(--color-violet-soft)] text-[color:var(--color-violet)]',
+};
+
+export function PriorityBadge({ priority, locale }: { priority: string; locale: Locale }) {
+  if (priority === 'ROUTINE') return null;
+  return (
+    <span
+      className={clsx(
+        'rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase whitespace-nowrap',
+        PRIORITY_STYLE[priority] ?? 'bg-slate-100 text-slate-600',
+      )}
+    >
+      {PRIORITY_LABEL[priority]?.[locale] ?? priority}
+    </span>
+  );
+}
+
+export function DeliveryTag({ mode, locale }: { mode: string; locale: Locale }) {
+  if (mode === 'IN_PERSON') return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-muted ring-1 ring-line">
+      {DELIVERY_LABEL[mode]?.[locale] ?? mode}
+    </span>
   );
 }

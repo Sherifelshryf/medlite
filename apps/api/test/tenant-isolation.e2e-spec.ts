@@ -225,3 +225,63 @@ describe('Cross-provider isolation (e2e)', () => {
     });
   });
 });
+
+/**
+ * The audit trail is the one place a tenant boundary failure would be most
+ * damaging: it records who did what, across every module.
+ */
+describe('Audit trail isolation (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let tokenA: string;
+  let providerAId: string;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    providerAId = (await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } })).id;
+
+    const res = await request(app.getHttpServer())
+      .post('/v1/auth/login')
+      .send({ email: A.admin, password: PASSWORD })
+      .expect(200);
+    tokenA = res.body.accessToken;
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it("returns only the caller's own provider entries", async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/audit-logs?pageSize=100')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .expect(200);
+
+    expect(res.body.items.length).toBeGreaterThan(0);
+    for (const entry of res.body.items) {
+      expect(entry.providerId).toBe(providerAId);
+    }
+  });
+
+  it('denies a role without audit:view', async () => {
+    const reception = await request(app.getHttpServer())
+      .post('/v1/auth/login')
+      .send({ email: A.reception, password: PASSWORD })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/v1/audit-logs')
+      .set('Authorization', `Bearer ${reception.body.accessToken}`)
+      .expect(403);
+  });
+
+  it('requires authentication', async () => {
+    await request(app.getHttpServer()).get('/v1/audit-logs').expect(401);
+  });
+});

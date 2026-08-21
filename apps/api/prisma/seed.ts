@@ -17,11 +17,12 @@ const prisma = new PrismaClient({
 const MODULE_KEYS = [
   'dashboard',
   'reservations',
-  'packages',
   'patients',
   'doctors',
-  'reports',
+  'packages',
   'inventory',
+  'reports',
+  'audit',
 ];
 
 const DEMO_PASSWORD = 'NabtaDemo!2026';
@@ -42,11 +43,32 @@ interface ProviderSpec {
   /** 0 = Sunday .. 6 = Saturday. Weekends differ by country. */
   workingDays: number[];
   branches: { name: string; clinics: string[] }[];
-  doctors: { name: string; specialty: string; clinic: string; employment: 'FULL_TIME' | 'PART_TIME' }[];
+  doctors: {
+    name: string;
+    specialty: string;
+    clinic: string;
+    employment: 'FULL_TIME' | 'PART_TIME';
+    fee: number;
+    room: string;
+  }[];
   visitTypes: { name: string; fee: number; duration: number }[];
   services: { name: string; fee: number }[];
-  patients: { name: string; mobile: string; age: number; insurance?: string }[];
-  inventory: { category: string; items: { name: string; unit: string; qty: number }[] }[];
+  patients: {
+    name: string;
+    nameAr?: string;
+    mobile: string;
+    age: number;
+    gender?: string;
+    bloodType?: string;
+    allergies?: string;
+    chronic?: string;
+    insurance?: string;
+    policy?: string;
+  }[];
+  inventory: {
+    category: string;
+    items: { name: string; unit: string; qty: number; location: string; sku: string }[];
+  }[];
   packages: { name: string; price: number; validityDays: number; items: { service: string; qty: number }[] }[];
 }
 
@@ -63,9 +85,9 @@ const SPECS: ProviderSpec[] = [
       { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
     ],
     doctors: [
-      { name: 'Dr. Ahmed Saleh', specialty: 'Dermatology', clinic: 'Dermatology', employment: 'FULL_TIME' },
-      { name: 'Dr. Sara Nabil', specialty: 'General practice', clinic: 'General practice', employment: 'FULL_TIME' },
-      { name: 'Dr. Mona Mostafa', specialty: 'Pediatrics', clinic: 'Pediatrics', employment: 'PART_TIME' },
+      { name: 'Dr. Ahmed Saleh', specialty: 'Dermatology', clinic: 'Dermatology', employment: 'FULL_TIME', fee: 450, room: 'Suite 201' },
+      { name: 'Dr. Sara Nabil', specialty: 'General practice', clinic: 'General practice', employment: 'FULL_TIME', fee: 350, room: 'Suite 204' },
+      { name: 'Dr. Mona Mostafa', specialty: 'Pediatrics', clinic: 'Pediatrics', employment: 'PART_TIME', fee: 400, room: 'Suite 105' },
     ],
     visitTypes: [
       { name: 'Consultation', fee: 450, duration: 30 },
@@ -79,23 +101,23 @@ const SPECS: ProviderSpec[] = [
       { name: 'General checkup', fee: 350 },
     ],
     patients: [
-      { name: 'Mariam Hassan', mobile: '01012458821', age: 34, insurance: 'MedRight' },
-      { name: 'Omar Khaled', mobile: '01075549012', age: 42 },
-      { name: 'Nour Adel', mobile: '01234567789', age: 27, insurance: 'Care Plus' },
-      { name: 'Youssef Samir', mobile: '01108112223', age: 8, insurance: 'MedRight' },
-      { name: 'Salma Magdy', mobile: '01099887766', age: 31 },
+      { name: 'Mariam Hassan', nameAr: 'مريم حسن', mobile: '01012458821', age: 34, gender: 'Female', bloodType: 'O+', allergies: 'Penicillin', insurance: 'MedRight', policy: 'MR-88201-EG' },
+      { name: 'Omar Khaled', nameAr: 'عمر خالد', mobile: '01075549012', age: 42, gender: 'Male', bloodType: 'A+', chronic: 'Hypertension' },
+      { name: 'Nour Adel', nameAr: 'نور عادل', mobile: '01234567789', age: 27, gender: 'Female', bloodType: 'B-', insurance: 'Care Plus', policy: 'CP-4471-EG' },
+      { name: 'Youssef Samir', nameAr: 'يوسف سمير', mobile: '01108112223', age: 8, gender: 'Male', bloodType: 'O-', allergies: 'Peanuts, Sulfa drugs', insurance: 'MedRight', policy: 'MR-88204-EG' },
+      { name: 'Salma Magdy', nameAr: 'سلمى مجدي', mobile: '01099887766', age: 31, gender: 'Female', bloodType: 'AB+', chronic: 'Asthma' },
     ],
     inventory: [
       {
         category: 'Consumables',
         items: [
-          { name: 'Disposable gloves', unit: 'box', qty: 45 },
-          { name: 'Alcohol swabs', unit: 'pack', qty: 120 },
+          { name: 'Disposable gloves', unit: 'box', qty: 45, location: 'Store room B1', sku: 'CON-GLV-001' },
+          { name: 'Alcohol swabs', unit: 'pack', qty: 120, location: 'Store room B1', sku: 'CON-SWB-002' },
         ],
       },
       {
         category: 'Vaccines',
-        items: [{ name: 'MMR vaccine', unit: 'vial', qty: 18 }],
+        items: [{ name: 'MMR vaccine', unit: 'vial', qty: 8, location: 'Vaccine cold storage #1', sku: 'VAC-MMR-002' }],
       },
     ],
     packages: [
@@ -116,8 +138,8 @@ const SPECS: ProviderSpec[] = [
     workingDays: [1, 2, 3, 4, 5], // Monday–Friday; the UAE weekend is Sat–Sun.
     branches: [{ name: 'Jumeirah branch', clinics: ['Dentistry', 'Orthopedics'] }],
     doctors: [
-      { name: 'Dr. Layla Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME' },
-      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME' },
+      { name: 'Dr. Layla Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 250, room: 'Suite 302' },
+      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME', fee: 300, room: 'Suite 308' },
     ],
     visitTypes: [
       { name: 'Consultation', fee: 250, duration: 30 },
@@ -128,14 +150,14 @@ const SPECS: ProviderSpec[] = [
       { name: 'Physiotherapy session', fee: 220 },
     ],
     patients: [
-      { name: 'Hind Al Marzouqi', mobile: '0501234567', age: 45, insurance: 'Daman' },
-      { name: 'Rashid Al Blooshi', mobile: '0559876543', age: 52 },
-      { name: 'Aisha Kamal', mobile: '0526677889', age: 29, insurance: 'Daman' },
+      { name: 'Hind Al Marzouqi', nameAr: 'هند المرزوقي', mobile: '0501234567', age: 45, gender: 'Female', bloodType: 'A-', chronic: 'Type 2 diabetes', insurance: 'Daman Enhanced', policy: 'DAM-99201-AX' },
+      { name: 'Rashid Al Blooshi', nameAr: 'راشد البلوشي', mobile: '0559876543', age: 52, gender: 'Male', bloodType: 'O+', allergies: 'Aspirin' },
+      { name: 'Aisha Kamal', nameAr: 'عائشة كمال', mobile: '0526677889', age: 29, gender: 'Female', bloodType: 'B+', insurance: 'Daman Basic', policy: 'DAM-33118-AX' },
     ],
     inventory: [
       {
         category: 'Dental supplies',
-        items: [{ name: 'Fluoride gel', unit: 'tube', qty: 30 }],
+        items: [{ name: 'Fluoride gel', unit: 'tube', qty: 30, location: 'Dental store A', sku: 'DEN-FLU-001' }],
       },
     ],
     packages: [
@@ -267,7 +289,12 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
     const doctor = existing
       ? await prisma.doctor.update({
           where: { id: existing.id },
-          data: { specialty: d.specialty, employmentType: d.employment },
+          data: {
+            specialty: d.specialty,
+            employmentType: d.employment,
+            consultationFee: d.fee,
+            room: d.room,
+          },
         })
       : await prisma.doctor.create({
           data: {
@@ -275,6 +302,8 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
             fullName: d.name,
             specialty: d.specialty,
             employmentType: d.employment,
+            consultationFee: d.fee,
+            room: d.room,
             clinicId: clinicIds.get(d.clinic) ?? null,
           },
         });
@@ -355,14 +384,30 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   for (const [index, p] of spec.patients.entries()) {
     const patient = await prisma.patient.upsert({
       where: { providerId_mobile: { providerId: provider.id, mobile: p.mobile } },
-      update: { fullName: p.name, ageYears: p.age },
+      update: {
+        fullName: p.name,
+        fullNameAr: p.nameAr ?? null,
+        ageYears: p.age,
+        gender: p.gender ?? null,
+        bloodType: p.bloodType ?? null,
+        allergies: p.allergies ?? null,
+        chronicConditions: p.chronic ?? null,
+        insuranceProvider: p.insurance ?? null,
+        insuranceNumber: p.policy ?? null,
+      },
       create: {
         providerId: provider.id,
         code: `P-${String(index + 1).padStart(6, '0')}`,
         fullName: p.name,
+        fullNameAr: p.nameAr ?? null,
         mobile: p.mobile,
         ageYears: p.age,
+        gender: p.gender ?? null,
+        bloodType: p.bloodType ?? null,
+        allergies: p.allergies ?? null,
+        chronicConditions: p.chronic ?? null,
         insuranceProvider: p.insurance ?? null,
+        insuranceNumber: p.policy ?? null,
         insuranceExpiry: p.insurance
           ? new Date(Date.now() + (index % 3 === 0 ? 20 : 200) * 86_400_000)
           : null,
@@ -381,7 +426,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
     for (const item of c.items) {
       await prisma.inventoryItem.upsert({
         where: { providerId_name: { providerId: provider.id, name: item.name } },
-        update: { quantity: item.qty },
+        update: { quantity: item.qty, location: item.location, sku: item.sku },
         create: {
           providerId: provider.id,
           categoryId: category.id,
@@ -389,7 +434,9 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
           name: item.name,
           unit: item.unit,
           quantity: item.qty,
-          reorderLevel: 10,
+          location: item.location,
+          sku: item.sku,
+          reorderLevel: 15,
         },
       });
     }
@@ -426,6 +473,8 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       const visitType = await prisma.visitType.findUniqueOrThrow({ where: { id: visitTypeId } });
       const status =
         dayOffset < 0 ? (n % 6 === 5 ? 'CANCELLED' : 'DONE') : statuses[n % statuses.length];
+      const priority = (['ROUTINE', 'ROUTINE', 'FOLLOW_UP', 'ROUTINE', 'URGENT'] as const)[n % 5];
+      const deliveryMode = (['IN_PERSON', 'IN_PERSON', 'IN_PERSON', 'TELEHEALTH'] as const)[n % 4];
 
       await prisma.appointment.create({
         data: {
@@ -438,6 +487,8 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
           scheduledAt,
           durationMin: visitType.durationMin,
           status,
+          priority,
+          deliveryMode,
           fee: visitType.defaultFee,
           vaccination: visitType.name === 'Vaccination' ? 'MMR' : null,
         },

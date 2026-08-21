@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -16,6 +17,10 @@ export class CreatePatientDto {
   @MinLength(2)
   @MaxLength(150)
   fullName!: string;
+
+  /** Arabic spelling, so staff can search in either script. */
+  @IsOptional() @IsString() @MaxLength(150)
+  fullNameAr?: string;
 
   @IsString()
   @MinLength(6)
@@ -51,6 +56,19 @@ export class CreatePatientDto {
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string;
+
+  @IsOptional() @IsString() @MaxLength(40)
+  nationalId?: string;
+
+  @IsOptional() @IsIn(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'])
+  bloodType?: string;
+
+  /** Comma-separated free text; coding these properly is a separate decision. */
+  @IsOptional() @IsString() @MaxLength(500)
+  allergies?: string;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  chronicConditions?: string;
 }
 
 export class UpdatePatientDto extends CreatePatientDto {

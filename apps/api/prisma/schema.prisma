@@ -51,11 +51,11 @@ model Provider {
 /// Sidebar sections a provider has switched on. Drives navigation and,
 /// combined with permissions, what the UI is allowed to render.
 model ProviderModule {
-  id         String   @id @default(uuid()) @db.Uuid
-  providerId String   @db.Uuid
+  id         String  @id @default(uuid()) @db.Uuid
+  providerId String  @db.Uuid
   key        String
-  isEnabled  Boolean  @default(true)
-  sortOrder  Int      @default(0)
+  isEnabled  Boolean @default(true)
+  sortOrder  Int     @default(0)
   labelEn    String?
   labelAr    String?
 
@@ -123,7 +123,7 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  provider            Provider            @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  provider            Provider             @relation(fields: [providerId], references: [id], onDelete: Cascade)
   roles               UserRole[]
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
@@ -138,14 +138,14 @@ model User {
 }
 
 model Role {
-  id          String   @id @default(uuid()) @db.Uuid
-  providerId  String   @db.Uuid
-  key         String
-  name        String
-  nameAr      String?
-  isSystem    Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(uuid()) @db.Uuid
+  providerId String   @db.Uuid
+  key        String
+  name       String
+  nameAr     String?
+  isSystem   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   provider    Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
   users       UserRole[]
@@ -160,8 +160,8 @@ model Role {
 /// Not provider-owned: the vocabulary is the same everywhere, only the
 /// role-to-permission assignment is per provider.
 model Permission {
-  id          String   @id @default(uuid()) @db.Uuid
-  key         String   @unique
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique
   description String
 
   roles RolePermission[]
@@ -196,14 +196,14 @@ model UserRole {
 /// Refresh tokens are stored hashed and rotated on every use, so a stolen
 /// database row cannot be replayed and a reused token is detectable.
 model RefreshToken {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @db.Uuid
-  tokenHash  String    @unique
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
-  userAgent  String?
-  ipAddress  String?
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  userAgent String?
+  ipAddress String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -233,21 +233,24 @@ enum EmploymentType {
 }
 
 model Doctor {
-  id             String         @id @default(uuid()) @db.Uuid
-  providerId     String         @db.Uuid
-  userId         String?        @unique @db.Uuid
-  clinicId       String?        @db.Uuid
-  fullName       String
-  fullNameAr     String?
-  specialty      String?
-  phone          String?
-  email          String?
-  employmentType EmploymentType @default(FULL_TIME)
+  id              String         @id @default(uuid()) @db.Uuid
+  providerId      String         @db.Uuid
+  userId          String?        @unique @db.Uuid
+  clinicId        String?        @db.Uuid
+  fullName        String
+  fullNameAr      String?
+  specialty       String?
+  phone           String?
+  email           String?
+  employmentType  EmploymentType @default(FULL_TIME)
   /// Free-text clinical/medication notes, per the source "medication" field.
   medicationNotes String?
-  isActive       Boolean        @default(true)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  consultationFee Decimal?       @db.Decimal(10, 2)
+  licenceNumber   String?
+  room            String?
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   provider     Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
   user         User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -292,28 +295,39 @@ model DoctorSchedule {
 // --------------------------------------------------------------- patients
 
 model Patient {
-  id                String    @id @default(uuid()) @db.Uuid
-  providerId        String    @db.Uuid
+  id                 String    @id @default(uuid()) @db.Uuid
+  providerId         String    @db.Uuid
   /// Human-facing per-provider identifier shown to staff (P-000123).
-  code              String
-  fullName          String
-  mobile            String
-  dateOfBirth       DateTime? @db.Date
+  code               String
+  fullName           String
+  /// Arabic spelling, kept alongside rather than instead of the Latin one so
+  /// staff can search in either script.
+  fullNameAr         String?
+  mobile             String
+  dateOfBirth        DateTime? @db.Date
   /// Kept for records captured without a full date of birth.
-  ageYears          Int?
-  gender            String?
-  email             String?
-  notes             String?
-  referredByDoctorId String?  @db.Uuid
-  referredByText    String?
-  insuranceProvider String?
-  insuranceNumber   String?
-  insuranceExpiry   DateTime? @db.Date
+  ageYears           Int?
+  gender             String?
+  email              String?
+  notes              String?
+  /// National / residency identifier. Optional: providers outside the Gulf
+  /// may not collect one.
+  nationalId         String?
+  bloodType          String?
+  /// Free-text lists rather than coded terminologies. Coding these properly
+  /// means SNOMED/ICD, which is a separate decision, not a schema default.
+  allergies          String?
+  chronicConditions  String?
+  referredByDoctorId String?   @db.Uuid
+  referredByText     String?
+  insuranceProvider  String?
+  insuranceNumber    String?
+  insuranceExpiry    DateTime? @db.Date
   /// Provider-defined extra fields, so staff are not forced into a fixed form.
-  customFields      Json      @default("{}")
-  isActive          Boolean   @default(true)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  customFields       Json      @default("{}")
+  isActive           Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   provider         Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
   referredByDoctor Doctor?          @relation("PatientReferredByDoctor", fields: [referredByDoctorId], references: [id], onDelete: SetNull)
@@ -330,15 +344,15 @@ model Patient {
 // ----------------------------------------------------------- reservations
 
 model VisitType {
-  id           String   @id @default(uuid()) @db.Uuid
-  providerId   String   @db.Uuid
-  name         String
-  nameAr       String?
-  defaultFee   Decimal? @db.Decimal(10, 2)
-  durationMin  Int      @default(30)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(uuid()) @db.Uuid
+  providerId  String   @db.Uuid
+  name        String
+  nameAr      String?
+  defaultFee  Decimal? @db.Decimal(10, 2)
+  durationMin Int      @default(30)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   provider     Provider      @relation(fields: [providerId], references: [id], onDelete: Cascade)
   appointments Appointment[]
@@ -367,6 +381,21 @@ model Service {
   @@map("services")
 }
 
+/// How urgent the visit is, set at booking and shown in the queue.
+enum TriagePriority {
+  ROUTINE
+  URGENT
+  EMERGENCY
+  FOLLOW_UP
+}
+
+/// Where the visit happens. Distinct from VisitType, which is clinical.
+enum DeliveryMode {
+  IN_PERSON
+  TELEHEALTH
+  HOME_VISIT
+}
+
 enum AppointmentStatus {
   SCHEDULED
   WAITING
@@ -377,25 +406,27 @@ enum AppointmentStatus {
 }
 
 model Appointment {
-  id              String            @id @default(uuid()) @db.Uuid
-  providerId      String            @db.Uuid
-  patientId       String            @db.Uuid
-  branchId        String            @db.Uuid
-  clinicId        String            @db.Uuid
-  doctorId        String            @db.Uuid
-  visitTypeId     String?           @db.Uuid
-  scheduledAt     DateTime
-  durationMin     Int               @default(30)
-  status          AppointmentStatus @default(SCHEDULED)
-  fee             Decimal?          @db.Decimal(10, 2)
-  medication      String?
-  vaccination     String?
+  id                String            @id @default(uuid()) @db.Uuid
+  providerId        String            @db.Uuid
+  patientId         String            @db.Uuid
+  branchId          String            @db.Uuid
+  clinicId          String            @db.Uuid
+  doctorId          String            @db.Uuid
+  visitTypeId       String?           @db.Uuid
+  scheduledAt       DateTime
+  durationMin       Int               @default(30)
+  status            AppointmentStatus @default(SCHEDULED)
+  priority          TriagePriority    @default(ROUTINE)
+  deliveryMode      DeliveryMode      @default(IN_PERSON)
+  fee               Decimal?          @db.Decimal(10, 2)
+  medication        String?
+  vaccination       String?
   insuranceProvider String?
-  insuranceExpiry DateTime?         @db.Date
-  notes           String?
-  customFields    Json              @default("{}")
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  insuranceExpiry   DateTime?         @db.Date
+  notes             String?
+  customFields      Json              @default("{}")
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
 
   provider  Provider   @relation(fields: [providerId], references: [id], onDelete: Cascade)
   patient   Patient    @relation(fields: [patientId], references: [id], onDelete: Restrict)
@@ -410,6 +441,7 @@ model Appointment {
 
   @@index([providerId, scheduledAt])
   @@index([providerId, status])
+  @@index([providerId, priority])
   @@index([doctorId, scheduledAt])
   @@index([patientId])
   @@index([branchId])
@@ -417,13 +449,13 @@ model Appointment {
 }
 
 model AppointmentStatusHistory {
-  id            String            @id @default(uuid()) @db.Uuid
-  providerId    String            @db.Uuid
-  appointmentId String            @db.Uuid
+  id            String             @id @default(uuid()) @db.Uuid
+  providerId    String             @db.Uuid
+  appointmentId String             @db.Uuid
   fromStatus    AppointmentStatus?
   toStatus      AppointmentStatus
-  changedById   String?           @db.Uuid
-  changedAt     DateTime          @default(now())
+  changedById   String?            @db.Uuid
+  changedAt     DateTime           @default(now())
   reason        String?
 
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
@@ -436,17 +468,17 @@ model AppointmentStatusHistory {
 // --------------------------------------------------------------- packages
 
 model Package {
-  id          String    @id @default(uuid()) @db.Uuid
-  providerId  String    @db.Uuid
-  name        String
-  nameAr      String?
-  description String?
-  price       Decimal   @db.Decimal(10, 2)
+  id           String   @id @default(uuid()) @db.Uuid
+  providerId   String   @db.Uuid
+  name         String
+  nameAr       String?
+  description  String?
+  price        Decimal  @db.Decimal(10, 2)
   /// Days of validity from assignment; null means no expiry.
   validityDays Int?
-  isActive    Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   provider Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
   items    PackageItem[]
@@ -540,6 +572,8 @@ model InventoryItem {
   nameAr       String?
   sku          String?
   unit         String    @default("unit")
+  /// Where the stock physically sits, e.g. "Vaccine cold storage #1".
+  location     String?
   quantity     Decimal   @default(0) @db.Decimal(12, 2)
   reorderLevel Decimal?  @db.Decimal(12, 2)
   batchNumber  String?
@@ -594,16 +628,16 @@ model InventoryUsage {
 // ------------------------------------------------------------- audit logs
 
 model AuditLog {
-  id           String   @id @default(uuid()) @db.Uuid
-  providerId   String   @db.Uuid
-  actorUserId  String?  @db.Uuid
-  action       String
-  entityType   String
-  entityId     String?
-  metadata     Json     @default("{}")
-  ipAddress    String?
-  userAgent    String?
-  createdAt    DateTime @default(now())
+  id          String   @id @default(uuid()) @db.Uuid
+  providerId  String   @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json     @default("{}")
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
 
   provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
   actor    User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)

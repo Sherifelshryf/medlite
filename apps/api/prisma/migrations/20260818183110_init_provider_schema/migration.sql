@@ -1,3 +1,9 @@
+-- Extensions this schema depends on. Declared here so the migration is
+-- self-contained: Prisma replays it into a fresh shadow database that does
+-- not run the docker-entrypoint init scripts.
+CREATE EXTENSION IF NOT EXISTS "citext";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
 -- CreateEnum
 CREATE TYPE "EmploymentType" AS ENUM ('FULL_TIME', 'PART_TIME');
 

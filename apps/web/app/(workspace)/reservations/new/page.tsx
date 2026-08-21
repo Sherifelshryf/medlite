@@ -1,6 +1,6 @@
 import { api } from '@/lib/api';
 import { readLocale } from '@/lib/locale';
-import { dict } from '@/lib/i18n';
+import { dict, DELIVERY_LABEL, PRIORITY_LABEL } from '@/lib/i18n';
 import type { Reference } from '@/lib/types';
 import { PageHeader } from '../../page-header';
 import { AppointmentForm } from './appointment-form';
@@ -30,6 +30,17 @@ export default async function NewAppointmentPage() {
             addPatient: t.addPatient,
             search: t.searchPatients,
             create: t.newAppointment,
+            priority: t.priority,
+            deliveryMode: t.deliveryMode,
+            chiefComplaint: t.chiefComplaint,
+            priorities: Object.entries(PRIORITY_LABEL).map(([value, label]) => ({
+              value,
+              label: label[locale],
+            })),
+            deliveryModes: Object.entries(DELIVERY_LABEL).map(([value, label]) => ({
+              value,
+              label: label[locale],
+            })),
           }}
         />
       </main>

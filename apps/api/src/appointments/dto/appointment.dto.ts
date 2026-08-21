@@ -12,7 +12,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { AppointmentStatus } from '../../generated/prisma/enums';
+import { AppointmentStatus, DeliveryMode, TriagePriority } from '../../generated/prisma/enums';
 
 /** The field set the source brief defines for New Appointment. */
 export class CreateAppointmentDto {
@@ -56,6 +56,12 @@ export class CreateAppointmentDto {
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string;
+
+  @IsOptional() @IsEnum(TriagePriority)
+  priority?: TriagePriority;
+
+  @IsOptional() @IsEnum(DeliveryMode)
+  deliveryMode?: DeliveryMode;
 }
 
 export class UpdateAppointmentDto {
@@ -79,6 +85,12 @@ export class UpdateAppointmentDto {
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string;
+
+  @IsOptional() @IsEnum(TriagePriority)
+  priority?: TriagePriority;
+
+  @IsOptional() @IsEnum(DeliveryMode)
+  deliveryMode?: DeliveryMode;
 }
 
 /**
@@ -144,6 +156,12 @@ export class ListAppointmentsDto {
 
   @IsOptional() @IsEnum(AppointmentStatus)
   status?: AppointmentStatus;
+
+  @IsOptional() @IsEnum(TriagePriority)
+  priority?: TriagePriority;
+
+  @IsOptional() @IsEnum(DeliveryMode)
+  deliveryMode?: DeliveryMode;
 
   /** Patient name, mobile, or code. */
   @IsOptional() @IsString() @MaxLength(100)

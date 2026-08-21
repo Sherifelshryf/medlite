@@ -25,8 +25,10 @@ export class PatientsService {
         ? {
             OR: [
               { fullName: { contains: q, mode: 'insensitive' as const } },
+              { fullNameAr: { contains: q } },
               { mobile: { contains: q } },
               { code: { contains: q, mode: 'insensitive' as const } },
+              { nationalId: { contains: q, mode: 'insensitive' as const } },
             ],
           }
         : {}),
@@ -103,6 +105,7 @@ export class PatientsService {
         providerId: user.providerId,
         code: await this.nextCode(user.providerId),
         fullName: dto.fullName,
+        fullNameAr: dto.fullNameAr ?? null,
         mobile: dto.mobile,
         ageYears: dto.ageYears ?? null,
         dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
@@ -114,6 +117,10 @@ export class PatientsService {
         insuranceNumber: dto.insuranceNumber ?? null,
         insuranceExpiry: dto.insuranceExpiry ? new Date(dto.insuranceExpiry) : null,
         notes: dto.notes ?? null,
+        nationalId: dto.nationalId ?? null,
+        bloodType: dto.bloodType ?? null,
+        allergies: dto.allergies ?? null,
+        chronicConditions: dto.chronicConditions ?? null,
       },
     });
 
@@ -139,6 +146,11 @@ export class PatientsService {
       where: { id, providerId: user.providerId },
       data: {
         ...(dto.fullName !== undefined && { fullName: dto.fullName }),
+        ...(dto.fullNameAr !== undefined && { fullNameAr: dto.fullNameAr }),
+        ...(dto.nationalId !== undefined && { nationalId: dto.nationalId }),
+        ...(dto.bloodType !== undefined && { bloodType: dto.bloodType }),
+        ...(dto.allergies !== undefined && { allergies: dto.allergies }),
+        ...(dto.chronicConditions !== undefined && { chronicConditions: dto.chronicConditions }),
         ...(dto.mobile !== undefined && { mobile: dto.mobile }),
         ...(dto.ageYears !== undefined && { ageYears: dto.ageYears }),
         ...(dto.dateOfBirth !== undefined && { dateOfBirth: new Date(dto.dateOfBirth) }),

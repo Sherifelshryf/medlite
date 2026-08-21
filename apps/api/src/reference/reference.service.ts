@@ -35,6 +35,8 @@ export class ReferenceService {
           specialty: true,
           clinicId: true,
           employmentType: true,
+          consultationFee: true,
+          room: true,
         },
         orderBy: { fullName: 'asc' },
       }),
