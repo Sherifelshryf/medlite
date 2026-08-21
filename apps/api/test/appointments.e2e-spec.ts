@@ -92,7 +92,7 @@ describe('Appointments (e2e)', () => {
 
     tokenA = await login('admin@care-clinic.test');
     tokenB = await login('admin@nile-medical.test');
-    receptionToken = await login('reception@care-clinic.test');
+    receptionToken = await login('secretary@care-clinic.test');
 
     // Scan past the seeded window (which ends at +7 days) for a working day
     // with a completely free schedule.
@@ -633,7 +633,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
         break;
       }
     }
-    expect(slots.length).toBeGreaterThan(0);
+    expect(slots.length).toBeGreaterThan(20);
   });
 
   afterAll(async () => {
@@ -654,10 +654,17 @@ describe('Vaccination pricing and stock (e2e)', () => {
       ...body,
     });
 
+  /**
+   * Slots are spaced 15 minutes apart but a visit type may run to 45, so each
+   * booking in this suite takes a slot four along from the last — clear of the
+   * longest visit, and inside the 28 slots a working day provides.
+   */
+  const slotAt = (index: number) => slots[index * 4].start;
+
   it('charges the clinic and doctor when nothing is administered', async () => {
     const res = await book({
       visitTypeId: plainVisitTypeId,
-      scheduledAt: slots[0].start,
+      scheduledAt: slotAt(0),
     }).expect(201);
     created.push(res.body.id);
 
@@ -672,7 +679,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
 
     const res = await book({
       visitTypeId: vaccineVisitTypeId,
-      scheduledAt: slots[2].start,
+      scheduledAt: slotAt(1),
       vaccines: [{ itemId: vaccine.id, quantity: 2 }],
     }).expect(201);
     created.push(res.body.id);
@@ -694,7 +701,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
   it('lets staff override the calculated total', async () => {
     const res = await book({
       visitTypeId: vaccineVisitTypeId,
-      scheduledAt: slots[4].start,
+      scheduledAt: slotAt(2),
       fee: 100,
       vaccines: [{ itemId: vaccine.id, quantity: 1 }],
     }).expect(201);
@@ -706,7 +713,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
   it('refuses vaccines on a visit type that does not administer them', async () => {
     const res = await book({
       visitTypeId: plainVisitTypeId,
-      scheduledAt: slots[6].start,
+      scheduledAt: slotAt(3),
       vaccines: [{ itemId: vaccine.id, quantity: 1 }],
     }).expect(400);
 
@@ -716,7 +723,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
   it('rejects an implausible quantity as invalid input', async () => {
     await book({
       visitTypeId: vaccineVisitTypeId,
-      scheduledAt: slots[8].start,
+      scheduledAt: slotAt(4),
       vaccines: [{ itemId: vaccine.id, quantity: 9999 }],
     }).expect(400);
   });
@@ -732,7 +739,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
 
     const res = await book({
       visitTypeId: vaccineVisitTypeId,
-      scheduledAt: slots[8].start,
+      scheduledAt: slotAt(4),
       vaccines: [{ itemId: scarce.id, quantity: asking }],
     }).expect(409);
 
@@ -752,7 +759,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
 
     await book({
       visitTypeId: vaccineVisitTypeId,
-      scheduledAt: slots[10].start,
+      scheduledAt: slotAt(5),
       vaccines: [{ itemId: theirs.id, quantity: 1 }],
     }).expect(404);
   });

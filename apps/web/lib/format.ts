@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { api } from './api';
 import type { Locale } from './i18n';
-import type { Reference } from './types';
+import type { AuthUser, Reference } from './types';
 
 /**
  * Provider configuration, fetched once per request render.
@@ -12,6 +12,12 @@ import type { Reference } from './types';
  * time shown to staff is rendered in the provider's own zone.
  */
 export const getReference = cache(() => api<Reference>('/reference'));
+
+/**
+ * The signed-in user, fetched once per render. The layout and the page both
+ * need it, and without this every screen costs two identical calls.
+ */
+export const getMe = cache(() => api<AuthUser>('/auth/me'));
 
 export const getTimezone = cache(async (): Promise<string> => {
   try {

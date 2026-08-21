@@ -3,6 +3,9 @@ export interface AuthUser {
   providerId: string;
   email: string;
   permissions: string[];
+  /** Set when this login is bound to a doctor record. */
+  doctorId?: string | null;
+  doctorName?: string | null;
 }
 
 export interface Named {
@@ -154,6 +157,7 @@ export interface DoctorRow {
 export interface AppointmentDetail extends Appointment {
   notes: string | null;
   insuranceExpiry: string | null;
+  inventoryUsages?: AppointmentConsumable[];
   statusHistory: {
     id: string;
     fromStatus: AppointmentStatus | null;
@@ -161,4 +165,55 @@ export interface AppointmentDetail extends Appointment {
     changedAt: string;
     reason: string | null;
   }[];
+}
+
+export type StockState = 'IN_STOCK' | 'LOW' | 'OUT';
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  nameAr: string | null;
+  sku: string | null;
+  unit: string;
+  location: string | null;
+  quantity: string;
+  unitPrice: string | null;
+  reorderLevel: string | null;
+  batchNumber: string | null;
+  expiresAt: string | null;
+  archivedAt: string | null;
+  stockState: StockState;
+  category: { id: string; name: string; isVaccine: boolean } | null;
+  branch: { id: string; name: string } | null;
+}
+
+export interface InventoryCategory {
+  id: string;
+  name: string;
+  nameAr: string | null;
+  isVaccine: boolean;
+  _count: { items: number };
+}
+
+export interface InventoryUsageRow {
+  id: string;
+  movement: 'ADD' | 'CONSUME' | 'ADJUST' | 'ARCHIVE';
+  quantity: string;
+  balanceAfter: string;
+  reason: string | null;
+  recordedAt: string;
+  appointment: {
+    id: string;
+    scheduledAt: string;
+    patient: { id: string; fullName: string; code: string };
+    doctor: { id: string; fullName: string };
+  } | null;
+}
+
+export interface AppointmentConsumable {
+  id: string;
+  quantity: string;
+  balanceAfter: string;
+  recordedAt: string;
+  item: { id: string; name: string; unit: string; unitPrice: string | null };
 }

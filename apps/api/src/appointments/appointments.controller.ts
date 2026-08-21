@@ -6,6 +6,8 @@ import { AppointmentsService } from './appointments.service';
 import {
   AvailabilityQueryDto,
   CancelAppointmentDto,
+  ClinicalNoteDto,
+  CompleteVisitDto,
   ChangeStatusDto,
   CreateAppointmentDto,
   DaySummaryQueryDto,
@@ -78,6 +80,27 @@ export class AppointmentsController {
     @Body() dto: ChangeStatusDto,
   ) {
     return this.appointments.changeStatus(user, id, dto);
+  }
+
+  /** Clinical notes and prescriptions, for whoever is treating the patient. */
+  @Post(':id/clinical')
+  @RequirePermissions('appointment:clinical')
+  recordClinical(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ClinicalNoteDto,
+  ) {
+    return this.appointments.recordClinical(user, id, dto);
+  }
+
+  @Post(':id/complete')
+  @RequirePermissions('appointment:clinical')
+  complete(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CompleteVisitDto,
+  ) {
+    return this.appointments.completeVisit(user, id, dto);
   }
 
   @Post(':id/cancel')

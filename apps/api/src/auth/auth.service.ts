@@ -91,6 +91,14 @@ export class AuthService {
     );
   }
 
+  /** The doctor record bound to this login, when there is one. */
+  async doctorFor(user: { userId: string; providerId: string }) {
+    return this.prisma.doctor.findFirst({
+      where: { userId: user.userId, providerId: user.providerId },
+      select: { id: true, fullName: true },
+    });
+  }
+
   async logout(refreshToken: string): Promise<void> {
     await this.prisma.refreshToken.updateMany({
       where: { tokenHash: digest(refreshToken), revokedAt: null },

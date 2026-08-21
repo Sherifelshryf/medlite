@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBooleanString,
   IsDateString,
   IsEnum,
   IsInt,
@@ -136,6 +137,42 @@ export class RescheduleAppointmentDto {
   reason?: string;
 }
 
+/**
+ * Completing a visit: the clinical record and whatever came off the shelf,
+ * captured together so neither is remembered separately.
+ */
+export class CompleteVisitDto {
+  @IsOptional() @IsString() @MaxLength(2000)
+  notes?: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  medication?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ValidateNested({ each: true })
+  @Type(() => ConsumableUsedDto)
+  items?: ConsumableUsedDto[];
+}
+
+export class ConsumableUsedDto {
+  @IsUUID()
+  itemId!: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) @Max(1000) @Type(() => Number)
+  quantity!: number;
+}
+
+/** Clinical notes recorded against a visit, without completing it. */
+export class ClinicalNoteDto {
+  @IsOptional() @IsString() @MaxLength(2000)
+  notes?: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  medication?: string;
+}
+
 export class ChangeStatusDto {
   @IsEnum(AppointmentStatus)
   status!: AppointmentStatus;
@@ -184,6 +221,10 @@ export class ListAppointmentsDto {
 
   @IsOptional() @IsEnum(DeliveryMode)
   deliveryMode?: DeliveryMode;
+
+  /** Restricts the list to the signed-in user's own doctor record. */
+  @IsOptional() @IsBooleanString()
+  mine?: string;
 
   /** Patient name, mobile, or code. */
   @IsOptional() @IsString() @MaxLength(100)

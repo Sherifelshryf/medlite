@@ -179,3 +179,14 @@ export async function uploadPatientDocumentAction(
   revalidatePath('/patients');
   return {};
 }
+
+/** Removes a patient. Deactivation, not deletion: their history is kept. */
+export async function removePatientAction(id: string): Promise<{ error?: string }> {
+  try {
+    await api(`/patients/${id}`, { method: 'DELETE' });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not remove the patient.' };
+  }
+  revalidatePath('/patients');
+  redirect('/patients');
+}

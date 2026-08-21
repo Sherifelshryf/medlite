@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { getReference } from '@/lib/format';
+import { getMe, getReference } from '@/lib/format';
 import { readAccessToken } from '@/lib/session';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
@@ -25,12 +25,16 @@ const NAV: {
     | 'packages'
     | 'inventory'
     | 'reports'
-    | 'auditTrail';
+    | 'auditTrail'
+    | 'myAppointments';
   moduleKey: string;
   permission: string;
   icon: IconName;
 }[] = [
   { href: '/', key: 'dashboard', moduleKey: 'dashboard', permission: 'dashboard:view', icon: 'grid' },
+  // A clinician's own list. Only shown to users who can record against a
+  // visit, which is what distinguishes a doctor from the front desk.
+  { href: '/my-clinic', key: 'myAppointments', moduleKey: 'reservations', permission: 'appointment:clinical', icon: 'stethoscope' },
   { href: '/reservations', key: 'reservations', moduleKey: 'reservations', permission: 'appointment:view', icon: 'calendar' },
   { href: '/patients', key: 'patients', moduleKey: 'patients', permission: 'patient:view', icon: 'users' },
   { href: '/doctors', key: 'doctors', moduleKey: 'doctors', permission: 'doctor:view', icon: 'stethoscope' },
@@ -46,18 +50,26 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const locale = await readLocale();
   const t = dict(locale);
 
-  const [me, reference] = await Promise.all([api<AuthUser>('/auth/me'), getReference()]);
+  const [me, reference] = await Promise.all([getMe(), getReference()]);
   const summary = await api<DaySummary>('/appointments/summary').catch(() => null);
 
   const allowed = new Set(me.permissions);
   const enabled = new Set(reference.modules.map((m) => m.key));
-  const visible = NAV.filter((item) => allowed.has(item.permission) && enabled.has(item.moduleKey));
+  const visible = NAV.filter((item) => {
+    // A personal clinic list only exists for a user who is actually a doctor.
+    if (item.key === 'myAppointments' && !me.doctorId) return false;
+    return allowed.has(item.permission) && enabled.has(item.moduleKey);
+  });
 
   const badges: Record<string, number | undefined> = {
     reservations: summary ? summary.waiting + summary.inClinic : undefined,
   };
 
-  const roleLabel = allowed.has('user:manage') ? t.providerAdmin : t.clinicalStaff;
+  const roleLabel = allowed.has('user:manage')
+    ? t.providerAdmin
+    : allowed.has('appointment:clinical')
+      ? t.doctors.replace(/s$/, '')
+      : t.clinicalStaff;
 
   return (
     <div className="min-h-screen">

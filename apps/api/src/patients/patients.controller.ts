@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import type { AuthUser } from '../common/types/auth-user';
@@ -35,6 +46,22 @@ export class PatientsController {
   @RequirePermissions('patient:create')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreatePatientDto) {
     return this.patients.create(user, dto);
+  }
+
+  @Delete(':id')
+  @RequirePermissions('patient:delete')
+  @HttpCode(204)
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.patients.remove(user, id);
+  }
+
+  @Post(':id/restore')
+  @RequirePermissions('patient:delete')
+  restore(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.patients.restore(user, id);
   }
 
   @Patch(':id')

@@ -15,8 +15,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 
 const PASSWORD = 'NabtaDemo!2026';
 
-const A = { admin: 'admin@care-clinic.test', reception: 'reception@care-clinic.test', slug: 'care-clinic' };
-const B = { admin: 'admin@nile-medical.test', reception: 'reception@nile-medical.test', slug: 'nile-medical' };
+const A = { admin: 'admin@care-clinic.test', reception: 'secretary@care-clinic.test', slug: 'care-clinic' };
+const B = { admin: 'admin@nile-medical.test', reception: 'secretary@nile-medical.test', slug: 'nile-medical' };
 
 describe('Cross-provider isolation (e2e)', () => {
   let app: INestApplication;
@@ -412,5 +412,202 @@ describe('Patient documents (e2e)', () => {
       .expect(201);
 
     await prisma.patient.delete({ where: { id: created.body.id } });
+  });
+});
+
+/**
+ * The three account types exist to keep people out of things that are not
+ * their job. These assert the boundaries rather than the happy paths.
+ */
+describe('Role privileges (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let doctorToken: string;
+  let secretaryToken: string;
+  let adminToken: string;
+  let patientId: string;
+  let itemId: string;
+
+  const api = () => request(app.getHttpServer());
+
+  const login = async (email: string): Promise<string> =>
+    (await api().post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200)).body
+      .accessToken;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const provider = await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } });
+    patientId = (await prisma.patient.findFirstOrThrow({ where: { providerId: provider.id } })).id;
+    itemId = (
+      await prisma.inventoryItem.findFirstOrThrow({ where: { providerId: provider.id, archivedAt: null } })
+    ).id;
+
+    doctorToken = await login('ahmed.saleh@care-clinic.test');
+    secretaryToken = await login('secretary@care-clinic.test');
+    adminToken = await login('admin@care-clinic.test');
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  describe('doctor', () => {
+    it('is bound to a doctor record, so their own list can be resolved', async () => {
+      const me = await api().get('/v1/auth/me').set('Authorization', `Bearer ${doctorToken}`).expect(200);
+      expect(me.body.doctorId).toEqual(expect.any(String));
+      expect(me.body.doctorName).toContain('Ahmed');
+    });
+
+    it('sees only their own appointments with mine=true, but all reservations otherwise', async () => {
+      const mine = await api()
+        .get('/v1/appointments?mine=true&pageSize=100')
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .expect(200);
+      const names = new Set(mine.body.items.map((a: { doctor: { fullName: string } }) => a.doctor.fullName));
+      expect(names.size).toBe(1);
+
+      const all = await api()
+        .get('/v1/appointments?pageSize=100')
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .expect(200);
+      const everyone = new Set(all.body.items.map((a: { doctor: { fullName: string } }) => a.doctor.fullName));
+      expect(everyone.size).toBeGreaterThan(1);
+    });
+
+    it('reads patients but cannot create, edit, or remove them', async () => {
+      await api().get(`/v1/patients/${patientId}`).set('Authorization', `Bearer ${doctorToken}`).expect(200);
+      await api()
+        .post('/v1/patients')
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .send({ fullName: 'Nope', mobile: '01500000123' })
+        .expect(403);
+      await api()
+        .patch(`/v1/patients/${patientId}`)
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .send({ fullName: 'Renamed' })
+        .expect(403);
+      await api().delete(`/v1/patients/${patientId}`).set('Authorization', `Bearer ${doctorToken}`).expect(403);
+    });
+
+    it('reads stock and records what was used, but cannot change the catalogue', async () => {
+      await api().get('/v1/inventory').set('Authorization', `Bearer ${doctorToken}`).expect(200);
+      await api()
+        .post('/v1/inventory')
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .send({ name: 'Should not exist' })
+        .expect(403);
+      await api()
+        .post(`/v1/inventory/${itemId}/restock`)
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .send({ quantity: 5 })
+        .expect(403);
+    });
+
+    it('cannot open the audit log', async () => {
+      await api().get('/v1/audit-logs').set('Authorization', `Bearer ${doctorToken}`).expect(403);
+    });
+  });
+
+  describe('secretary', () => {
+    it('runs the front desk: creates and edits patients', async () => {
+      const created = await api()
+        .post('/v1/patients')
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ fullName: 'Front Desk Test', mobile: `0155${Date.now().toString().slice(-7)}` })
+        .expect(201);
+
+      await api()
+        .patch(`/v1/patients/${created.body.id}`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ fullName: 'Front Desk Edited' })
+        .expect(200);
+
+      await prisma.patient.delete({ where: { id: created.body.id } });
+    });
+
+    it('reads inventory but cannot change it', async () => {
+      await api().get('/v1/inventory').set('Authorization', `Bearer ${secretaryToken}`).expect(200);
+      await api()
+        .post('/v1/inventory')
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ name: 'Should not exist' })
+        .expect(403);
+      await api()
+        .post(`/v1/inventory/${itemId}/adjust`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ quantity: 1, reason: 'nope' })
+        .expect(403);
+    });
+
+    it('cannot remove a patient or record clinical findings', async () => {
+      await api().delete(`/v1/patients/${patientId}`).set('Authorization', `Bearer ${secretaryToken}`).expect(403);
+
+      const appointment = await prisma.appointment.findFirstOrThrow({
+        where: { providerId: (await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } })).id },
+      });
+      await api()
+        .post(`/v1/appointments/${appointment.id}/clinical`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ notes: 'nope' })
+        .expect(403);
+    });
+  });
+
+  describe('administrator', () => {
+    it('can change the inventory catalogue', async () => {
+      const created = await api()
+        .post('/v1/inventory')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: `Admin Item ${Date.now()}`, unit: 'box', quantity: 4 })
+        .expect(201);
+
+      await api()
+        .post(`/v1/inventory/${created.body.id}/restock`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ quantity: 6 })
+        .expect(201);
+
+      const after = await api()
+        .get(`/v1/inventory/${created.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(Number(after.body.quantity)).toBe(10);
+
+      // Archived, not deleted: the opening-stock entry still points at it.
+      await api()
+        .post(`/v1/inventory/${created.body.id}/archive`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(201);
+    });
+
+    it('can remove and restore a patient without losing their history', async () => {
+      const created = await api()
+        .post('/v1/patients')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ fullName: 'Removable', mobile: `0156${Date.now().toString().slice(-7)}` })
+        .expect(201);
+
+      await api().delete(`/v1/patients/${created.body.id}`).set('Authorization', `Bearer ${adminToken}`).expect(204);
+
+      const gone = await api()
+        .get('/v1/patients?pageSize=100')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(gone.body.items.map((p: { id: string }) => p.id)).not.toContain(created.body.id);
+
+      // The record still exists and can come back.
+      await api()
+        .post(`/v1/patients/${created.body.id}/restore`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(201);
+
+      await prisma.patient.delete({ where: { id: created.body.id } });
+    });
   });
 });

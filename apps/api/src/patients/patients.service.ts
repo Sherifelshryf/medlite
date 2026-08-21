@@ -207,6 +207,46 @@ export class PatientsService {
     return this.findOne(user, id);
   }
 
+  /**
+   * Removal is a deactivation, not a delete. Appointments, documents, and the
+   * ledger all reference the patient; erasing the row would take the clinic's
+   * history with it. The record stops appearing in search and booking.
+   */
+  async remove(user: AuthUser, id: string) {
+    const patient = await this.findOne(user, id);
+
+    await this.prisma.patient.updateMany({
+      where: { id, providerId: user.providerId },
+      data: { isActive: false },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'patient.removed',
+      entityType: 'patient',
+      entityId: id,
+      metadata: { code: patient.code, fullName: patient.fullName },
+    });
+  }
+
+  async restore(user: AuthUser, id: string) {
+    await this.prisma.patient.updateMany({
+      where: { id, providerId: user.providerId },
+      data: { isActive: true },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'patient.restored',
+      entityType: 'patient',
+      entityId: id,
+    });
+
+    return this.findOne(user, id);
+  }
+
   private async assertDoctorInTenant(user: AuthUser, doctorId: string): Promise<void> {
     const doctor = await this.prisma.doctor.findFirst({
       where: { id: doctorId, providerId: user.providerId },

@@ -13,6 +13,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard';
 import { DoctorsModule } from './doctors/doctors.module';
 import { DocumentsModule } from './documents/documents.module';
 import { HealthModule } from './health/health.module';
+import { InventoryModule } from './inventory/inventory.module';
 import { PatientsModule } from './patients/patients.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReferenceModule } from './reference/reference.module';
@@ -36,6 +37,7 @@ import { ReferenceModule } from './reference/reference.module';
     ReferenceModule,
     DoctorsModule,
     DocumentsModule,
+    InventoryModule,
   ],
   providers: [
     // Order matters: rate limit, then authenticate, then authorize.

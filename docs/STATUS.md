@@ -23,8 +23,10 @@ remaining requirement depends on them.
 | Rate limiting | Login, refresh, and password reset, per IP, env-configurable. |
 | Audit logging | Service in place; wired into auth and patients. |
 | Seed data | Two independent providers, 8 patients, 5 doctors, 276 appointments spanning 60 days back and 7 forward. |
-| Tests | 74 e2e tests passing (auth, tenant isolation, appointments, audit, documents). |
+| Tests | 91 e2e tests passing (auth, tenant isolation, appointments, vaccination stock, audit, documents, role privileges). |
 | Patients API | Search, duplicate detection, read, create, update — the reference implementation for the remaining modules. |
+| Roles | Three account types: administrator (everything), secretary (front desk, read-only on stock and reports), doctor (own clinic list, read-only on patients, records consumables). Doctors' logins are bound to their doctor record. |
+| Inventory | Items and categories, stock states, restock, counted adjustment, archive/restore, and an append-only movement ledger. Vaccination bookings and clinician consumption both write to it. |
 | Appointments API | Booking with the source-defined fields, doctor availability, double-booking prevention, status lifecycle with history, reschedule/cancel/reinstate, filtered reservations list, and the dashboard day summary. |
 
 ## Not done
@@ -34,9 +36,9 @@ login, dashboard, reservations, packages, patients, doctors, reports,
 inventory — remains to be built.
 
 Backend modules still to write, each following the patients/appointments
-pattern: doctors + schedules (the schedule data exists and is enforced, but
-there is no API to edit it yet), packages + usage, inventory + stock ledger,
-reports, provider settings, and user management.
+pattern: packages + usage, reports, provider settings, and user management.
+Doctor schedules are enforced when booking but there is still no screen to
+edit them.
 
 Operations: backups, restore rehearsal, monitoring, and API TLS.
 

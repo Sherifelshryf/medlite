@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { formatDateTime, getReference, getTimezone } from '@/lib/format';
+import { formatDateTime, getMe, getReference, getTimezone } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
-import type { Paged, PatientSummary } from '@/lib/types';
+import type { AuthUser, Paged, PatientSummary } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatusPill } from '@/components/ui';
 import { PatientSearch } from './patient-search';
+import { RemovePatient } from './remove-patient';
 import { UploadDocument } from './upload-document';
 
 export const dynamic = 'force-dynamic';
@@ -56,10 +57,15 @@ export default async function PatientsPage({
   const query = new URLSearchParams({ pageSize: '50' });
   if (params.q) query.set('q', params.q);
 
-  const [reference, list] = await Promise.all([
+  const [me, reference, list] = await Promise.all([
+    getMe(),
     getReference(),
     api<Paged<PatientSummary>>(`/patients?${query}`),
   ]);
+
+  const canCreate = me.permissions.includes('patient:create');
+  const canEdit = me.permissions.includes('patient:update');
+  const canRemove = me.permissions.includes('patient:delete');
 
   const selectedId = params.selected ?? list.items[0]?.id;
   const selected = selectedId
@@ -72,13 +78,21 @@ export default async function PatientsPage({
         title={t.patients}
         subtitle={`${list.total} ${t.patients.toLowerCase()}`}
         action={
-          <Link
-            href="/reservations/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
-          >
-            <Icon name="plus" className="h-4 w-4" />
-            {t.registerPatient}
-          </Link>
+          canCreate ? (
+            <Link
+              href="/patients/new"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
+            >
+              <Icon name="plus" className="h-4 w-4" />
+              {t.registerPatient}
+            </Link>
+          ) : (
+            /* A doctor reads the record but does not maintain it. */
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-bold text-muted">
+              <Icon name="shield" className="h-3.5 w-3.5" />
+              {t.readOnly}
+            </span>
+          )
         }
       />
 
@@ -174,6 +188,14 @@ export default async function PatientsPage({
               </div>
             </Card>
 
+            {canRemove && (
+              <RemovePatient
+                id={selected.id}
+                label={t.removePatient}
+                confirm={t.removePatientConfirm}
+              />
+            )}
+
             <InsurancePanel
               patient={selected}
               labels={{
@@ -185,6 +207,7 @@ export default async function PatientsPage({
                 documents: t.documents,
                 noInsurance: t.noInsurance,
                 uploadCard: t.uploadCard,
+                canUpload: canEdit,
               }}
             />
 
@@ -267,6 +290,7 @@ function InsurancePanel({
     documents: string;
     noInsurance: string;
     uploadCard: string;
+    canUpload: boolean;
   };
 }) {
   const cards = patient.documents.filter((doc) => doc.kind === 'INSURANCE_CARD');
@@ -299,7 +323,9 @@ function InsurancePanel({
         {patient.documents.length === 0 ? (
           <div className="space-y-3">
             <p className="text-sm text-muted">{labels.noDocuments}</p>
-            <UploadDocument patientId={patient.id} label={labels.uploadCard} />
+            {labels.canUpload && (
+              <UploadDocument patientId={patient.id} label={labels.uploadCard} />
+            )}
           </div>
         ) : (
           <div className="space-y-3">

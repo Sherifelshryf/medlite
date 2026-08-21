@@ -76,8 +76,14 @@ export class AuthController {
     await this.auth.resetPassword(dto.token, dto.password, contextOf(req));
   }
 
+  /**
+   * The session, plus the caller's own doctor record if they have one. The UI
+   * needs that to know whether a personal clinic list exists at all — a
+   * permission says what someone may do, not who they are.
+   */
   @Get('me')
-  me(@CurrentUser() user: AuthUser) {
-    return user;
+  async me(@CurrentUser() user: AuthUser) {
+    const doctor = await this.auth.doctorFor(user);
+    return { ...user, doctorId: doctor?.id ?? null, doctorName: doctor?.fullName ?? null };
   }
 }

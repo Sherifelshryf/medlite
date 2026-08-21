@@ -1,9 +1,10 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { formatTime, getReference, getTimezone, providerToday } from '@/lib/format';
+import { formatTime, getMe, getReference, getTimezone, providerToday } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
-import type { Appointment, DaySummary, DoctorRow, Paged, PatientSummary } from '@/lib/types';
+import type { Appointment, AuthUser, DaySummary, DoctorRow, Paged, PatientSummary } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import {
   Avatar,
@@ -33,6 +34,12 @@ export default async function DashboardPage() {
   const t = dict(locale);
   const timeZone = await getTimezone();
   const today = providerToday(timeZone);
+
+  // A doctor's day is their own list, not the whole clinic's.
+  const me = await getMe();
+  if (me.doctorId && !me.permissions.includes('user:manage')) {
+    redirect('/my-clinic');
+  }
 
   const [reference, summary, day, patients, doctors] = await Promise.all([
     getReference(),

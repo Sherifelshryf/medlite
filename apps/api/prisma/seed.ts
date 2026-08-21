@@ -27,6 +27,14 @@ const MODULE_KEYS = [
 
 const DEMO_PASSWORD = 'NabtaDemo!2026';
 
+/** Sign-in address for a doctor, derived from their name. */
+const doctorEmail = (fullName: string, slug: string): string =>
+  `${fullName
+    .replace(/^Dr\.?\s*/i, '')
+    .toLowerCase()
+    .replace(/[^a-z]+/g, '.')
+    .replace(/^\.|\.$/g, '')}@${slug}.test`;
+
 /**
  * Provider-local start times used for demo bookings: inside the seeded
  * 09:00-17:00 working day and clear of the 13:00-14:00 break, so the demo data
@@ -261,7 +269,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   const passwordHash = await argon2.hash(DEMO_PASSWORD, { type: argon2.argon2id });
   const users = [
     { email: `admin@${spec.slug}.test`, fullName: `${spec.name} Administrator`, role: 'provider_admin' },
-    { email: `reception@${spec.slug}.test`, fullName: 'Reception Desk', role: 'receptionist' },
+    { email: `secretary@${spec.slug}.test`, fullName: 'Reception Desk', role: 'secretary' },
   ];
 
   for (const u of users) {
@@ -276,6 +284,12 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       create: { userId: user.id, roleId: roleIds[u.role] },
     });
   }
+
+  // Roles removed from the catalogue must lose their assignments too,
+  // otherwise a user keeps privileges from a role that no longer exists.
+  await prisma.role.deleteMany({
+    where: { providerId: provider.id, key: { notIn: Object.keys(SYSTEM_ROLES) } },
+  });
 
   const clinicIds = new Map<string, string>();
   for (const b of spec.branches) {
@@ -335,6 +349,22 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
           },
         });
     doctorIds.push(doctor.id);
+
+    // Every doctor gets a sign-in bound to their own record, so their list is
+    // resolved from the session rather than chosen.
+    const email = doctorEmail(d.name, spec.slug);
+
+    const doctorUser = await prisma.user.upsert({
+      where: { providerId_email: { providerId: provider.id, email } },
+      update: { fullName: d.name, passwordHash },
+      create: { providerId: provider.id, email, fullName: d.name, passwordHash },
+    });
+    await prisma.userRole.upsert({
+      where: { userId_roleId: { userId: doctorUser.id, roleId: roleIds.doctor } },
+      update: {},
+      create: { userId: doctorUser.id, roleId: roleIds.doctor },
+    });
+    await prisma.doctor.update({ where: { id: doctor.id }, data: { userId: doctorUser.id } });
 
     // Sunday–Thursday, 09:00–17:00 with a 13:00–14:00 break.
     await prisma.doctorSchedule.deleteMany({ where: { doctorId: doctor.id } });
@@ -499,8 +529,15 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
 
       const visitTypeId = visitTypeIds[n % visitTypeIds.length];
       const visitType = await prisma.visitType.findUniqueOrThrow({ where: { id: visitTypeId } });
+      // Offset by the day as well as the slot, otherwise the same modulo that
+      // picks the doctor also picks the status and one doctor ends up with
+      // nothing but completed visits.
       const status =
-        dayOffset < 0 ? (n % 6 === 5 ? 'CANCELLED' : 'DONE') : statuses[n % statuses.length];
+        dayOffset < 0
+          ? (n + dayOffset) % 6 === 0
+            ? 'CANCELLED'
+            : 'DONE'
+          : statuses[(n + dayOffset) % statuses.length];
       const priority = (['ROUTINE', 'ROUTINE', 'FOLLOW_UP', 'ROUTINE', 'URGENT'] as const)[n % 5];
       const deliveryMode = (['IN_PERSON', 'IN_PERSON', 'IN_PERSON', 'TELEHEALTH'] as const)[n % 4];
 
@@ -538,9 +575,16 @@ async function main(): Promise<void> {
   await seedPermissions();
   console.log('Seeding providers...');
   for (const spec of SPECS) await seedProvider(spec);
-  console.log(`\nDemo login password for every seeded user: ${DEMO_PASSWORD}`);
-  console.log('  admin@care-clinic.test / reception@care-clinic.test');
-  console.log('  admin@noor-medical.test / reception@noor-medical.test');
+  console.log(`\nDemo password for every seeded user: ${DEMO_PASSWORD}\n`);
+  for (const spec of SPECS) {
+    console.log(`  ${spec.name}`);
+    console.log(`    admin@${spec.slug}.test`.padEnd(48) + 'administrator');
+    console.log(`    secretary@${spec.slug}.test`.padEnd(48) + 'secretary');
+    for (const d of spec.doctors) {
+      console.log(`    ${doctorEmail(d.name, spec.slug)}`.padEnd(48) + 'doctor');
+    }
+    console.log('');
+  }
 }
 
 main()

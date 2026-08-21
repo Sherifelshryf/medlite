@@ -6,8 +6,11 @@ import { AppointmentStatus, InventoryMovement } from '../generated/prisma/enums'
 import { AvailabilityService, BLOCKING_STATUSES } from './availability.service';
 import { REINSTATING_STATUSES, canTransition } from './appointment-status';
 import { providerDayRange, toProviderDateKey, toProviderLocal } from './provider-time';
+import { InventoryService } from '../inventory/inventory.service';
 import type {
   CancelAppointmentDto,
+  ClinicalNoteDto,
+  CompleteVisitDto,
   VaccineLineDto,
   ChangeStatusDto,
   CreateAppointmentDto,
@@ -29,6 +32,7 @@ export class AppointmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly availability: AvailabilityService,
+    private readonly inventory: InventoryService,
     private readonly audit: AuditService,
   ) {}
 
@@ -49,12 +53,23 @@ export class AppointmentsService {
       };
     }
 
+    let doctorFilter = query.doctorId;
+    if (query.mine === 'true') {
+      const own = await this.prisma.doctor.findFirst({
+        where: { providerId: user.providerId, userId: user.userId },
+        select: { id: true },
+      });
+      // A user with no doctor record has no own list; return nothing rather
+      // than silently widening to everyone's.
+      doctorFilter = own?.id ?? '00000000-0000-4000-8000-000000000000';
+    }
+
     const where = {
       providerId: user.providerId,
       ...(scheduledAt && { scheduledAt }),
       ...(query.branchId && { branchId: query.branchId }),
       ...(query.clinicId && { clinicId: query.clinicId }),
-      ...(query.doctorId && { doctorId: query.doctorId }),
+      ...(doctorFilter && { doctorId: doctorFilter }),
       ...(query.visitTypeId && { visitTypeId: query.visitTypeId }),
       ...(query.patientId && { patientId: query.patientId }),
       ...(query.status && { status: query.status }),
@@ -97,6 +112,10 @@ export class AppointmentsService {
       include: {
         ...LIST_INCLUDE,
         statusHistory: { orderBy: { changedAt: 'desc' } },
+        inventoryUsages: {
+          orderBy: { recordedAt: 'desc' },
+          include: { item: { select: { id: true, name: true, unit: true, unitPrice: true } } },
+        },
       },
     });
     if (!appointment) throw new NotFoundException('Appointment not found');
@@ -337,6 +356,58 @@ export class AppointmentsService {
     });
 
     return this.findOne(user, id);
+  }
+
+  /**
+   * Records findings against a visit without moving it along. Kept separate
+   * from update() because a clinician may write notes at any point.
+   */
+  async recordClinical(user: AuthUser, id: string, dto: ClinicalNoteDto) {
+    const existing = await this.findOne(user, id);
+    if (existing.status === AppointmentStatus.CANCELLED) {
+      throw new ConflictException('This appointment was cancelled.');
+    }
+
+    await this.prisma.appointment.updateMany({
+      where: { id, providerId: user.providerId },
+      data: {
+        ...(dto.notes !== undefined && { notes: dto.notes }),
+        ...(dto.medication !== undefined && { medication: dto.medication }),
+      },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'appointment.clinical_recorded',
+      entityType: 'appointment',
+      entityId: id,
+      metadata: { fields: Object.keys(dto) },
+    });
+
+    return this.findOne(user, id);
+  }
+
+  /**
+   * Ends a visit. The notes, the prescription, and whatever was taken off the
+   * shelf are saved before the status moves, so a stock failure cannot leave
+   * an appointment marked done with nothing recorded against it.
+   */
+  async completeVisit(user: AuthUser, id: string, dto: CompleteVisitDto) {
+    const existing = await this.findOne(user, id);
+    if (existing.status === AppointmentStatus.DONE) {
+      throw new ConflictException('This appointment is already complete.');
+    }
+
+    if (dto.notes !== undefined || dto.medication !== undefined) {
+      await this.recordClinical(user, id, { notes: dto.notes, medication: dto.medication });
+    }
+
+    if (dto.items?.length) {
+      await this.inventory.recordConsumables(user, id, dto.items);
+    }
+
+    return this.changeStatus(user, id, { status: AppointmentStatus.DONE });
   }
 
   cancel(user: AuthUser, id: string, dto: CancelAppointmentDto) {
