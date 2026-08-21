@@ -108,6 +108,13 @@ export function AppointmentForm({
   const computedTotal = clinicFee + doctorFee + vaccineFee;
   const currency = reference.provider.currency;
   const money = (value: number) => `${value.toLocaleString()} ${currency}`;
+  const formatSlot = (iso: string) =>
+    new Date(iso).toLocaleTimeString(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+      timeZone: reference.provider.timezone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
 
   useEffect(() => {
     if (!clinics.some((clinic) => clinic.id === clinicId)) setClinicId(clinics[0]?.id ?? '');
@@ -297,7 +304,8 @@ export function AppointmentForm({
                       : 'border-line bg-white hover:border-brand',
                   )}
                 >
-                  {option.label}
+                  {/* Formatted from the instant, not the API's 24-hour label. */}
+                  {formatSlot(option.start)}
                 </button>
               ))}
             </div>

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { getMe, getReference } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
-import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
+import { dict, DOCTOR_STATUS_LABEL, type Locale } from '@/lib/i18n';
 import type { DoctorRow, ScheduleWindow } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Avatar, Card, EmptyState, PageHeaderCard } from '@/components/ui';
@@ -20,13 +20,24 @@ const STATUS_STYLE: Record<string, string> = {
 
 const DAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-const minutes = (value: number) =>
-  `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+/** Working hours read on a 12-hour clock, like every other time shown. */
+const minutes = (value: number, locale: Locale) =>
+  value >= 24 * 60
+    ? '12:00 am'
+    : new Date(Date.UTC(2000, 0, 1, Math.floor(value / 60), value % 60)).toLocaleTimeString(
+        locale === 'ar' ? 'ar-EG' : 'en-GB',
+        { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: true },
+      );
 
 /** Collapses a week of windows into one line when every working day matches. */
-function hoursSummary(schedules: ScheduleWindow[]): string {
+function hoursSummary(schedules: ScheduleWindow[], locale: Locale, allDay: string): string {
   if (schedules.length === 0) return '—';
-  const spans = new Set(schedules.map((s) => `${minutes(s.startMinute)}–${minutes(s.endMinute)}`));
+  // Midnight to midnight is worth saying in words rather than as a span.
+  if (schedules.every((s) => s.startMinute === 0 && s.endMinute >= 24 * 60)) return allDay;
+
+  const spans = new Set(
+    schedules.map((s) => `${minutes(s.startMinute, locale)} – ${minutes(s.endMinute, locale)}`),
+  );
   return spans.size === 1 ? [...spans][0] : `${spans.size} patterns`;
 }
 
@@ -129,11 +140,11 @@ export default async function DoctorsPage({
                     label={t.employment}
                     value={doctor.employmentType === 'FULL_TIME' ? t.fullTime : t.partTime}
                   />
-                  <Row label={t.workingHours} value={hoursSummary(doctor.schedules)} />
+                  <Row label={t.workingHours} value={hoursSummary(doctor.schedules, locale, t.openAllHours)} />
                   {withBreak && (
                     <Row
                       label="Break"
-                      value={`${minutes(withBreak.breakStartMin!)}–${minutes(withBreak.breakEndMin!)}`}
+                      value={`${minutes(withBreak.breakStartMin!, locale)} – ${minutes(withBreak.breakEndMin!, locale)}`}
                     />
                   )}
                 </dl>

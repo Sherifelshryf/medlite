@@ -12,7 +12,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-const PASSWORD = 'NabtaDemo!2026';
+const PASSWORD = 'MedLite2026!';
 
 interface Slot {
   start: string;

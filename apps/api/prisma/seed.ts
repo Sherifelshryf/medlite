@@ -25,7 +25,7 @@ const MODULE_KEYS = [
   'audit',
 ];
 
-const DEMO_PASSWORD = 'NabtaDemo!2026';
+const DEMO_PASSWORD = 'MedLite2026!';
 
 /** Sign-in address for a doctor, derived from their name. */
 const doctorEmail = (fullName: string, slug: string): string =>

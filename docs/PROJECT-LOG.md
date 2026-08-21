@@ -1,4 +1,4 @@
-# Nabta Provider Medical Management System — Project Log
+# MedLite Provider Medical Management System — Project Log
 
 ## Product source and scope
 

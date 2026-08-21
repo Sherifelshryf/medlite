@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-08-18
+Last updated: 2026-08-21
 
 ## Where the project actually stands
 
@@ -23,8 +23,11 @@ remaining requirement depends on them.
 | Rate limiting | Login, refresh, and password reset, per IP, env-configurable. |
 | Audit logging | Service in place; wired into auth and patients. |
 | Seed data | Two independent providers, 8 patients, 5 doctors, 276 appointments spanning 60 days back and 7 forward. |
-| Tests | 91 e2e tests passing (auth, tenant isolation, appointments, vaccination stock, audit, documents, role privileges). |
+| Tests | 99 e2e tests passing (auth, tenant isolation, appointments, vaccination stock, audit, documents, role privileges). |
 | Patients API | Search, duplicate detection, read, create, update — the reference implementation for the remaining modules. |
+| Naming | The product is MedLite. The server directory, the Docker Compose project, and the database keep the original `nabta` names: renaming the Compose project orphans the volumes and the data disappears with them. |
+| Clock | Times are shown on a 12-hour clock throughout; the API stores and compares instants, and formatting is a presentation concern. |
+| Opening hours | Every doctor is scheduled midnight to midnight, seven days. The working-hours, break, and day-off rules still exist and are still enforced — they are provider configuration. |
 | Roles | Three account types: administrator (everything), secretary (front desk, read-only on stock and reports), doctor (own clinic list, read-only on patients, records consumables). Doctors' logins are bound to their doctor record. |
 | Inventory | Items and categories, stock states, restock, counted adjustment, archive/restore, and an append-only movement ledger. Vaccination bookings and clinician consumption both write to it. |
 | Appointments API | Booking with the source-defined fields, doctor availability, double-booking prevention, status lifecycle with history, reschedule/cancel/reinstate, filtered reservations list, and the dashboard day summary. |

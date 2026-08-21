@@ -36,15 +36,20 @@ Health check: `curl http://localhost:4000/v1/health`
 
 ## Demo accounts
 
-Password for all seeded users: `NabtaDemo!2026`
+Password for all seeded users: `MedLite2026!`
 
-| Provider | Administrator | Receptionist |
-| --- | --- | --- |
-| Care Clinic | `admin@care-clinic.test` | `reception@care-clinic.test` |
-| Noor Medical Center | `admin@noor-medical.test` | `reception@noor-medical.test` |
+| Provider | Administrator | Secretary | Doctors |
+| --- | --- | --- | --- |
+| Care Clinic (Cairo) | `admin@care-clinic.test` | `secretary@care-clinic.test` | `ahmed.saleh@`, `sara.nabil@`, `mona.mostafa@` |
+| Nile Medical Center (Alexandria) | `admin@nile-medical.test` | `secretary@nile-medical.test` | `laila.abdel.rahman@`, `karim.fouad@` |
+
+Doctor addresses use the same provider domain as the row they sit in.
 
 The two providers share no data. That is the point — they are the fixture the
 isolation tests run against.
+
+`DEMO_MODE=true` shows these accounts on the login screen. Leave it off
+anywhere real.
 
 ## Checks
 

@@ -3,7 +3,7 @@ import { readLocale } from '@/lib/locale';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Nabta | Provider workspace',
+  title: 'MedLite | Provider workspace',
   description: 'Provider medical management system',
 };
 

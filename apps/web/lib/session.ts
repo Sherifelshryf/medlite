@@ -7,8 +7,8 @@ import { cookies } from 'next/headers';
  * usual XSS token-theft route, which matters more than usual for a system
  * holding patient records.
  */
-const ACCESS = 'nabta_at';
-const REFRESH = 'nabta_rt';
+const ACCESS = 'medlite_at';
+const REFRESH = 'medlite_rt';
 
 const secure = process.env.NODE_ENV === 'production';
 

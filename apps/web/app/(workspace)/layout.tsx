@@ -114,7 +114,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
 
             <div className="rounded-lg bg-subtle px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-bold">Nabta Core</p>
+                <p className="text-xs font-bold">MedLite Core</p>
                 <span className="mono rounded bg-surface px-1.5 py-0.5 text-muted">v0.3</span>
               </div>
               <p className="mt-1 text-[11px] leading-snug text-muted">{reference.provider.timezone}</p>

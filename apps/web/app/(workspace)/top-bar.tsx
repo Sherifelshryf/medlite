@@ -30,7 +30,7 @@ export function TopBar({
         </span>
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-sm font-bold tracking-tight">NABTA</span>
+            <span className="truncate text-sm font-bold tracking-tight">MEDLITE</span>
             <span className="rounded bg-[color:var(--color-brand-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--color-brand)]">
               PRO
             </span>

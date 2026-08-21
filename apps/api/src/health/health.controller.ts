@@ -18,7 +18,7 @@ export class HealthController {
     }
     return {
       status: database === 'up' ? 'ok' : 'degraded',
-      service: 'nabta-api',
+      service: 'medlite-api',
       database,
       timestamp: new Date().toISOString(),
     };

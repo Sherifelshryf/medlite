@@ -1,23 +1,56 @@
-# Nabta provider workspace
+# MedLite — provider medical management system
 
-A responsive, desktop-first provider medical management workspace implementing the source-defined navigation and operating flows:
+A multi-tenant workspace for medical providers: reservations, patients,
+doctors, packages, inventory, and reports, with strict separation between
+providers sharing one deployment.
 
-- Dashboard with daily appointment KPIs, schedule, doctor availability, insights, and alerts.
-- Reservations with search, filtering UI, operational status badges, and a working new-appointment flow.
-- Patient search and add-patient workflow.
-- Provider-oriented Packages, Doctors, Reports, and Inventory workspaces.
-- English/Arabic interface toggle and responsive layouts.
+Live demo: **https://teamorion.tech/app/**
 
-## Run locally
+## Demo accounts
 
-This is dependency-free static web application. From this directory, serve the files with any static server, for example:
+Password for every account: `MedLite2026!`
 
-```powershell
-python -m http.server 4173
-```
+| Provider | Role | Email |
+| --- | --- | --- |
+| Care Clinic (Cairo) | Administrator | `admin@care-clinic.test` |
+| Care Clinic | Secretary | `secretary@care-clinic.test` |
+| Care Clinic | Doctor | `ahmed.saleh@care-clinic.test` |
+| Nile Medical Center (Alexandria) | Administrator | `admin@nile-medical.test` |
+| Nile Medical Center | Secretary | `secretary@nile-medical.test` |
+| Nile Medical Center | Doctor | `laila.abdel.rahman@nile-medical.test` |
 
-Then visit `http://localhost:4173`.
+The two providers share the deployment and see none of each other's data. Sign
+in as each to see it.
 
-## Important implementation boundary
+## What each role can do
 
-The current delivery is a polished clickable interface with in-memory demo data. The supplied brief also calls for a production NestJS/PostgreSQL multi-tenant backend, authentication, authorization, migrations, audit logging, tests, and deployment automation. Those infrastructure components require selecting the server-side project setup and database credentials before they can be safely provisioned and deployed.
+| | Administrator | Secretary | Doctor |
+| --- | --- | --- | --- |
+| Dashboard | ✓ | ✓ | own list |
+| Book, edit, cancel appointments | ✓ | ✓ | edit only |
+| Register and edit patients | ✓ | ✓ | read only |
+| Remove a patient | ✓ | — | — |
+| Clinical notes and prescriptions | ✓ | — | ✓ |
+| Record items used at a visit | ✓ | — | ✓ |
+| Inventory | full | read only | read only |
+| Doctors | add and edit | read only | read only |
+| Reports | ✓ | ✓ | — |
+| Audit trail | ✓ | — | — |
+
+## Built
+
+Login and sessions, dashboard, reservations with availability and
+double-booking prevention, patient records with document storage, doctors with
+derived live status, inventory with a movement ledger, audit trail, English and
+Arabic with full RTL, and per-provider configuration.
+
+## Not built
+
+Packages and reports are placeholders that say so. Doctor schedules are
+enforced on every booking but there is no screen to edit them.
+
+## Documentation
+
+- [Development](docs/DEVELOPMENT.md) — setup, commands, database workflow
+- [Status](docs/STATUS.md) — what is done, what is not, decisions taken
+- [Security](docs/SECURITY.md) — controls implemented, and what is not

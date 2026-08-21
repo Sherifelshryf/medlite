@@ -29,13 +29,20 @@ export const getTimezone = cache(async (): Promise<string> => {
 
 const tag = (locale: Locale) => (locale === 'ar' ? 'ar-EG' : 'en-GB');
 
+/**
+ * Clinics here read the clock in 12-hour form, so every time the product shows
+ * is formatted through these rather than each screen choosing for itself.
+ */
+const CLOCK: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: true };
+
 export function formatTime(iso: string, timeZone: string, locale: Locale): string {
-  return new Date(iso).toLocaleTimeString(tag(locale), {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
+  return new Date(iso).toLocaleTimeString(tag(locale), { timeZone, ...CLOCK });
+}
+
+/** Minutes from midnight, as a 12-hour clock reading. */
+export function formatMinutes(minutes: number, locale: Locale): string {
+  const base = new Date(Date.UTC(2000, 0, 1, Math.floor(minutes / 60) % 24, minutes % 60));
+  return base.toLocaleTimeString(tag(locale), { timeZone: 'UTC', ...CLOCK });
 }
 
 export function formatDateTime(iso: string, timeZone: string, locale: Locale): string {
@@ -43,9 +50,7 @@ export function formatDateTime(iso: string, timeZone: string, locale: Locale): s
     timeZone,
     day: '2-digit',
     month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
+    ...CLOCK,
   });
 }
 

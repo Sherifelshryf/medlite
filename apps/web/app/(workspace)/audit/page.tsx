@@ -106,7 +106,7 @@ export default async function AuditPage({
                           hour: '2-digit',
                           minute: '2-digit',
                           second: '2-digit',
-                          hourCycle: 'h23',
+                          hour12: true,
                         })}
                       </p>
                       {row.ipAddress && <p className="mono text-faint">{row.ipAddress}</p>}

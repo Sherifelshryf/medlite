@@ -7,7 +7,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 const EMAIL = 'admin@care-clinic.test';
-const PASSWORD = 'NabtaDemo!2026';
+const PASSWORD = 'MedLite2026!';
 
 describe('Authentication (e2e)', () => {
   let app: INestApplication;

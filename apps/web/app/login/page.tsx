@@ -21,7 +21,7 @@ export default async function LoginPage() {
           </span>
           <div>
             <p className="flex items-center gap-1.5 text-lg font-bold tracking-tight">
-              NABTA
+              MEDLITE
               <span className="rounded bg-[color:var(--color-brand-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--color-brand)]">
                 PRO
               </span>
@@ -37,6 +37,33 @@ export default async function LoginPage() {
           </p>
           <LoginForm labels={{ email: t.email, password: t.password, signIn: t.signIn }} />
         </div>
+
+        {/* Only rendered when the deployment is explicitly marked as a demo.
+            Credentials on a login screen are a bad habit for a system holding
+            patient records, so this is opt-in and off by default. */}
+        {process.env.DEMO_MODE === 'true' && (
+          <div className="mt-5 rounded-xl border border-line bg-surface p-4">
+            <p className="mb-2 text-[11px] font-bold tracking-widest text-faint uppercase">
+              Demo accounts
+            </p>
+            <ul className="space-y-1.5 text-xs">
+              {[
+                ['Administrator', 'admin@care-clinic.test'],
+                ['Secretary', 'secretary@care-clinic.test'],
+                ['Doctor', 'ahmed.saleh@care-clinic.test'],
+              ].map(([role, email]) => (
+                <li key={email} className="flex items-center justify-between gap-3">
+                  <span className="text-muted">{role}</span>
+                  <span className="mono">{email}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2.5 border-t border-line pt-2 text-xs text-muted">
+              Password <span className="mono">MedLite2026!</span> · a second provider exists at{' '}
+              <span className="mono">@nile-medical.test</span>
+            </p>
+          </div>
+        )}
 
         <form action={toggleLocaleAction} className="mt-5 text-center">
           <button

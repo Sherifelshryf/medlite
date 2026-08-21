@@ -13,7 +13,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 
-const PASSWORD = 'NabtaDemo!2026';
+const PASSWORD = 'MedLite2026!';
 
 const A = { admin: 'admin@care-clinic.test', reception: 'secretary@care-clinic.test', slug: 'care-clinic' };
 const B = { admin: 'admin@nile-medical.test', reception: 'secretary@nile-medical.test', slug: 'nile-medical' };
