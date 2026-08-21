@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import { getMe, getReference } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
@@ -151,7 +152,7 @@ export default async function InventoryPage({
                         }
                       >
                         <td className="px-4 py-3">
-                          <a href={href} className="block">
+                          <Link prefetch={false} href={href} className="block">
                             <span className="flex items-center gap-2">
                               <span className="font-semibold">{item.name}</span>
                               {item.archivedAt && (
@@ -164,7 +165,7 @@ export default async function InventoryPage({
                               {item.sku && <Code>{item.sku}</Code>}
                               {item.location}
                             </span>
-                          </a>
+                          </Link>
                         </td>
                         <td className="px-4 py-3 text-muted">{item.category?.name ?? '—'}</td>
                         <td className="px-4 py-3 text-end">

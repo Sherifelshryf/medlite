@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import type { AppointmentDetail } from '@/lib/types';
@@ -97,12 +98,13 @@ export function VisitPanel({
         <div className="flex flex-wrap items-center gap-2">
           <Code>{appointment.patient.code}</Code>
           <span className="text-sm text-muted">{appointment.patient.mobile}</span>
-          <a
+          <Link
+            prefetch={false}
             href={`/patients?selected=${appointment.patient.id}`}
             className="ms-auto text-xs font-bold text-[color:var(--color-brand)] hover:underline"
           >
             {labels.patient} →
-          </a>
+          </Link>
         </div>
 
         {notStarted && <StartButton id={appointment.id} label={labels.startVisit} />}

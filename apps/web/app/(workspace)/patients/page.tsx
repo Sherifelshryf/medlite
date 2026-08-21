@@ -3,6 +3,7 @@ import { api } from '@/lib/api';
 import { formatDateTime, getMe, getReference, getTimezone } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
+import { documentUrl } from '@/lib/paths';
 import type { AuthUser, Paged, PatientSummary } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatusPill } from '@/components/ui';
@@ -337,7 +338,7 @@ function InsurancePanel({
                 {others.map((doc) => (
                   <li key={doc.id}>
                     <a
-                      href={`/app/documents/${patient.id}/${doc.id}`}
+                      href={documentUrl(patient.id, doc.id)}
                       target="_blank"
                       rel="noreferrer"
                       className="text-sm font-medium text-[color:var(--color-brand)] hover:underline"
@@ -368,7 +369,7 @@ function DocumentCard({
   doc: PatientDocument;
   label: string;
 }) {
-  const href = `/app/documents/${patientId}/${doc.id}`;
+  const href = documentUrl(patientId, doc.id);
   const isImage = doc.mimeType.startsWith('image/');
 
   return (

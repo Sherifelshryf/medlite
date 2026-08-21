@@ -427,6 +427,9 @@ describe('Role privileges (e2e)', () => {
   let adminToken: string;
   let patientId: string;
   let itemId: string;
+  let itemQuantityBefore: unknown;
+  /** Items this suite creates, removed afterwards so runs do not accumulate. */
+  const createdItems: string[] = [];
 
   const api = () => request(app.getHttpServer());
 
@@ -444,9 +447,11 @@ describe('Role privileges (e2e)', () => {
 
     const provider = await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } });
     patientId = (await prisma.patient.findFirstOrThrow({ where: { providerId: provider.id } })).id;
-    itemId = (
-      await prisma.inventoryItem.findFirstOrThrow({ where: { providerId: provider.id, archivedAt: null } })
-    ).id;
+    const item = await prisma.inventoryItem.findFirstOrThrow({
+      where: { providerId: provider.id, archivedAt: null },
+    });
+    itemId = item.id;
+    itemQuantityBefore = item.quantity;
 
     doctorToken = await login('ahmed.saleh@care-clinic.test');
     secretaryToken = await login('secretary@care-clinic.test');
@@ -454,6 +459,17 @@ describe('Role privileges (e2e)', () => {
   });
 
   afterAll(async () => {
+    // The administrator test restocks; put the level back so repeated runs do
+    // not drift the demo data.
+    await prisma.inventoryItem.update({
+      where: { id: itemId },
+      data: { quantity: itemQuantityBefore as number },
+    });
+    if (createdItems.length) {
+      // The ledger references the item, so its entries go first.
+      await prisma.inventoryUsage.deleteMany({ where: { itemId: { in: createdItems } } });
+      await prisma.inventoryItem.deleteMany({ where: { id: { in: createdItems } } });
+    }
     await app?.close();
   });
 
@@ -566,6 +582,7 @@ describe('Role privileges (e2e)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send({ name: `Admin Item ${Date.now()}`, unit: 'box', quantity: 4 })
         .expect(201);
+      createdItems.push(created.body.id);
 
       await api()
         .post(`/v1/inventory/${created.body.id}/restock`)

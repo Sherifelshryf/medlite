@@ -563,6 +563,8 @@ describe('Vaccination pricing and stock (e2e)', () => {
   let workDate: string;
   let slots: { start: string; label: string }[] = [];
   const created: string[] = [];
+  /** Stock levels before the suite ran, restored afterwards. */
+  let stockBefore: { id: string; quantity: unknown }[] = [];
 
   const api = () => request(app.getHttpServer());
 
@@ -623,6 +625,11 @@ describe('Vaccination pricing and stock (e2e)', () => {
       }
     }
     expect(slots.length).toBeGreaterThan(20);
+
+    stockBefore = await prisma.inventoryItem.findMany({
+      where: { providerId },
+      select: { id: true, quantity: true },
+    });
   });
 
   afterAll(async () => {
@@ -630,6 +637,12 @@ describe('Vaccination pricing and stock (e2e)', () => {
       await prisma.inventoryUsage.deleteMany({ where: { appointmentId: { in: created } } });
       await prisma.appointmentStatusHistory.deleteMany({ where: { appointmentId: { in: created } } });
       await prisma.appointment.deleteMany({ where: { id: { in: created } } });
+    }
+    for (const item of stockBefore) {
+      await prisma.inventoryItem.update({
+        where: { id: item.id },
+        data: { quantity: item.quantity as number },
+      });
     }
     await app?.close();
   });

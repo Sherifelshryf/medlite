@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import { formatTime, getMe, getReference, getTimezone, providerToday } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
@@ -74,7 +75,8 @@ export default async function MyClinicPage({
                 const active = appointment.id === selectedId;
                 return (
                   <li key={appointment.id}>
-                    <a
+                    <Link
+                      prefetch={false}
                       href={`/my-clinic?date=${date}&selected=${appointment.id}`}
                       className={`flex items-center gap-3 px-5 py-3 transition ${
                         active ? 'bg-[color:var(--color-brand-soft)]' : 'hover:bg-subtle'
@@ -93,7 +95,7 @@ export default async function MyClinicPage({
                         </span>
                       </span>
                       <StatusPill status={appointment.status} locale={locale} />
-                    </a>
+                    </Link>
                   </li>
                 );
               })}
