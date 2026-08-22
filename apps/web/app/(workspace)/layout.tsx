@@ -5,7 +5,7 @@ import { readAccessToken } from '@/lib/session';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
 import type { IconName } from '@/components/icons';
-import type { AuthUser, DaySummary } from '@/lib/types';
+import type { AuthUser, DaySummary, Notice } from '@/lib/types';
 import { signOutAction } from '../actions';
 import { NavLink } from './nav-link';
 import { TopBar } from './top-bar';
@@ -51,7 +51,12 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const t = dict(locale);
 
   const [me, reference] = await Promise.all([getMe(), getReference()]);
-  const summary = await api<DaySummary>('/appointments/summary').catch(() => null);
+  const [summary, notices] = await Promise.all([
+    api<DaySummary>('/appointments/summary').catch(() => null),
+    api<{ items: Notice[] }>('/notifications')
+      .then((r) => r.items)
+      .catch(() => [] as Notice[]),
+  ]);
 
   const allowed = new Set(me.permissions);
   const enabled = new Set(reference.modules.map((m) => m.key));
@@ -80,7 +85,8 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         canBook={allowed.has('appointment:create')}
         canRegister={allowed.has('patient:create')}
         roleLabel={roleLabel}
-        alertCount={summary?.waiting ?? 0}
+        notices={notices}
+        locale={locale}
       />
 
       <div className="flex">

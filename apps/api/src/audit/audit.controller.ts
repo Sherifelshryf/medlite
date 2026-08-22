@@ -19,10 +19,22 @@ export class AuditController {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 50;
 
+    const q = query.q?.trim();
+
     const where = {
       providerId: user.providerId,
       ...(query.entityType && { entityType: query.entityType }),
       ...(query.action && { action: { contains: query.action, mode: 'insensitive' as const } }),
+      ...(q && {
+        OR: [
+          { action: { contains: q, mode: 'insensitive' as const } },
+          { entityType: { contains: q, mode: 'insensitive' as const } },
+          { entityId: { contains: q, mode: 'insensitive' as const } },
+          { ipAddress: { contains: q } },
+          { actor: { is: { email: { contains: q, mode: 'insensitive' as const } } } },
+          { actor: { is: { fullName: { contains: q, mode: 'insensitive' as const } } } },
+        ],
+      }),
     };
 
     const [items, total, entityTypes] = await Promise.all([

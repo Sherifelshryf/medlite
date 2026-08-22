@@ -14,10 +14,12 @@ import { DoctorsModule } from './doctors/doctors.module';
 import { DocumentsModule } from './documents/documents.module';
 import { HealthModule } from './health/health.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PackagesModule } from './packages/packages.module';
 import { PatientsModule } from './patients/patients.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReferenceModule } from './reference/reference.module';
+import { ReportsModule } from './reports/reports.module';
 
 @Module({
   imports: [
@@ -41,6 +43,8 @@ import { ReferenceModule } from './reference/reference.module';
     DocumentsModule,
     InventoryModule,
     PackagesModule,
+    ReportsModule,
+    NotificationsModule,
   ],
   providers: [
     // Order matters: rate limit, then authenticate, then authorize.

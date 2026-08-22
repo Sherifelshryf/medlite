@@ -264,3 +264,52 @@ export interface AppointmentConsumable {
   recordedAt: string;
   item: { id: string; name: string; unit: string; unitPrice: string | null };
 }
+
+export interface Notice {
+  id: string;
+  kind: 'UPCOMING' | 'NEW_PATIENT' | 'INSURANCE' | 'STOCK';
+  title: string;
+  detail: string;
+  href: string;
+  severity: 'info' | 'warn' | 'danger';
+  at: string | null;
+}
+
+export interface MonthRow {
+  month: string;
+  appointments: number;
+  completed: number;
+  cancelled: number;
+  appointmentRevenue: number;
+  packageRevenue: number;
+  revenue: number;
+  revenueChange: number | null;
+  appointmentsChange: number | null;
+}
+
+export interface ReportsOverview {
+  months: MonthRow[];
+  current: MonthRow;
+  previous: MonthRow | null;
+  byBranch: {
+    branch: { id: string; name: string };
+    appointments: number;
+    completed: number;
+    revenue: number;
+  }[];
+  byDoctor: {
+    doctor: { id: string; fullName: string; specialty: string | null };
+    appointments: number;
+    revenue: number;
+  }[];
+}
+
+export interface DailyCash {
+  date: string;
+  appointments: { collected: number; count: number; vaccineComponent: number };
+  packages: { collected: number; count: number };
+  sessionsRedeemed: number;
+  outstanding: { amount: number; count: number };
+  discountsGiven: number;
+  expectedInRegister: number;
+}

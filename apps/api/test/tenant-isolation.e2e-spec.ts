@@ -1019,3 +1019,146 @@ describe('Packages, payment and insurance (e2e)', () => {
     });
   });
 });
+
+/** Notifications, reports, and the audit search. */
+describe('Notifications and reports (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let adminToken: string;
+  let secretaryToken: string;
+  let doctorToken: string;
+
+  const api = () => request(app.getHttpServer());
+  const login = async (email: string): Promise<string> =>
+    (await api().post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200)).body
+      .accessToken;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    adminToken = await login(A.admin);
+    secretaryToken = await login(A.reception);
+    doctorToken = await login('ahmed.saleh@care-clinic.test');
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  const kinds = async (token: string): Promise<Set<string>> => {
+    const res = await api().get('/v1/notifications').set('Authorization', `Bearer ${token}`).expect(200);
+    return new Set(res.body.items.map((item: { kind: string }) => item.kind));
+  };
+
+  describe('notifications', () => {
+    it('tells an administrator about insurance and stock', async () => {
+      const seen = await kinds(adminToken);
+      expect([...seen].every((kind) => ['INSURANCE', 'STOCK'].includes(kind))).toBe(true);
+      expect(seen.has('STOCK')).toBe(true);
+    });
+
+    it('tells the front desk about stock only', async () => {
+      const seen = await kinds(secretaryToken);
+      expect([...seen]).toEqual(['STOCK']);
+    });
+
+    it('tells a clinician about their own day, and nothing about stock levels', async () => {
+      const seen = await kinds(doctorToken);
+      for (const kind of seen) expect(['UPCOMING', 'NEW_PATIENT']).toContain(kind);
+      expect(seen.has('STOCK')).toBe(false);
+      expect(seen.has('INSURANCE')).toBe(false);
+    });
+
+    it('never leaks another provider into the list', async () => {
+      const other = await prisma.provider.findUniqueOrThrow({ where: { slug: B.slug } });
+      const theirPatients = await prisma.patient.findMany({
+        where: { providerId: other.id },
+        select: { fullName: true },
+      });
+
+      const res = await api().get('/v1/notifications').set('Authorization', `Bearer ${adminToken}`).expect(200);
+      const titles = res.body.items.map((item: { title: string }) => item.title);
+      for (const patient of theirPatients) expect(titles).not.toContain(patient.fullName);
+    });
+  });
+
+  describe('reports', () => {
+    it('reports revenue by month with the change from the month before', async () => {
+      const res = await api()
+        .get('/v1/reports/overview?months=4')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      expect(res.body.months).toHaveLength(4);
+      // The first month has nothing to compare against.
+      expect(res.body.months[0].revenueChange).toBeNull();
+
+      for (const month of res.body.months) {
+        expect(month.revenue).toBe(month.appointmentRevenue + month.packageRevenue);
+      }
+    });
+
+    it('breaks the window down by branch', async () => {
+      const res = await api()
+        .get('/v1/reports/overview')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      expect(res.body.byBranch.length).toBeGreaterThan(0);
+      for (const row of res.body.byBranch) {
+        expect(row.completed).toBeLessThanOrEqual(row.appointments);
+      }
+    });
+
+    it("totals the day's takings from appointments and packages", async () => {
+      const res = await api()
+        .get('/v1/reports/daily')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      expect(res.body.expectedInRegister).toBe(
+        Math.round((res.body.appointments.collected + res.body.packages.collected) * 100) / 100,
+      );
+      // Vaccines are part of the appointment total, not money on top of it.
+      expect(res.body.appointments.vaccineComponent).toBeLessThanOrEqual(
+        res.body.appointments.collected || Number.MAX_SAFE_INTEGER,
+      );
+    });
+
+    it('is closed to a clinician', async () => {
+      await api().get('/v1/reports/overview').set('Authorization', `Bearer ${doctorToken}`).expect(403);
+      await api().get('/v1/reports/daily').set('Authorization', `Bearer ${doctorToken}`).expect(403);
+    });
+
+    it('is open to the front desk', async () => {
+      await api().get('/v1/reports/daily').set('Authorization', `Bearer ${secretaryToken}`).expect(200);
+    });
+  });
+
+  describe('audit search', () => {
+    it('finds entries by actor', async () => {
+      const res = await api()
+        .get(`/v1/audit-logs?q=${encodeURIComponent(A.admin.split('@')[0])}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(res.body.total).toBeGreaterThan(0);
+    });
+
+    it('returns nothing for a term that matches nothing', async () => {
+      const res = await api()
+        .get('/v1/audit-logs?q=zzz-no-such-thing')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(res.body.total).toBe(0);
+    });
+
+    it('still refuses a role without audit:view', async () => {
+      await api().get('/v1/audit-logs?q=login').set('Authorization', `Bearer ${secretaryToken}`).expect(403);
+    });
+  });
+});

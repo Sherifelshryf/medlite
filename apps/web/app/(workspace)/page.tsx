@@ -7,12 +7,14 @@ import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
 import type {
   Appointment,
   AuthUser,
+  DailyCash,
   DaySummary,
   DoctorRow,
   InventoryItem,
   Paged,
   PatientSummary,
 } from '@/lib/types';
+import { DailyCashCard } from './daily-cash';
 import { Icon } from '@/components/icons';
 import {
   Avatar,
@@ -67,6 +69,11 @@ export default async function DashboardPage({
         .then((r) => r.items.map((i) => ({ id: i.id, name: i.name, unit: i.unit, quantity: Number(i.quantity) })))
         .catch(() => [])
     : [];
+
+  // The day's takings belong on the dashboard for whoever handles money.
+  const cash = me.permissions.includes('report:view')
+    ? await api<DailyCash>('/reports/daily').catch(() => null)
+    : null;
 
   const completeLabels = {
     completeVisit: t.completeVisit,
@@ -334,7 +341,26 @@ export default async function DashboardPage({
                 />
               )}
 
-              {expiring.length > 0 && (
+              {cash && (
+          <DailyCashCard
+            cash={cash}
+            currency={currency}
+            labels={{
+              dailyCash: t.dailyCash,
+              fromAppointments: t.fromAppointments,
+              ofWhichVaccines: t.ofWhichVaccines,
+              fromPackages: t.fromPackages,
+              sessionsRedeemed: t.sessionsRedeemed,
+              outstanding: t.outstanding,
+              discountsGiven: t.discountsGiven,
+              expectedInRegister: t.expectedInRegister,
+              reconcileHint: t.reconcileHint,
+              noRevenue: t.noRevenue,
+            }}
+          />
+        )}
+
+        {expiring.length > 0 && (
                 <Alert
                   tone="danger"
                   title={`${expiring.length} ${expiring.length === 1 ? t.insuranceExpiringOne : t.insuranceExpiring}`}

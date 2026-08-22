@@ -9,6 +9,10 @@ export class ListAuditDto {
   @IsOptional() @IsString() @MaxLength(60)
   action?: string;
 
+  /** Free text across the action, entity, actor, and payload. */
+  @IsOptional() @IsString() @MaxLength(100)
+  q?: string;
+
   @IsOptional() @IsInt() @Min(1) @Type(() => Number)
   page?: number;
 

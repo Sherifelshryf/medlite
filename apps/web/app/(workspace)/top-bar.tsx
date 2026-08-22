@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { Icon } from '@/components/icons';
 import { Avatar } from '@/components/ui';
 import type { Dict } from '@/lib/i18n';
-import type { AuthUser, Reference } from '@/lib/types';
+import type { AuthUser, Notice, Reference } from '@/lib/types';
+import { NotificationsBell } from './notifications-bell';
 import { toggleLocaleAction } from '../actions';
 
 export function TopBar({
@@ -12,7 +13,8 @@ export function TopBar({
   canBook,
   canRegister,
   roleLabel,
-  alertCount,
+  notices,
+  locale,
 }: {
   reference: Reference;
   me: AuthUser;
@@ -20,7 +22,8 @@ export function TopBar({
   canBook: boolean;
   canRegister: boolean;
   roleLabel: string;
-  alertCount: number;
+  notices: Notice[];
+  locale: string;
 }) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface px-4">
@@ -86,18 +89,21 @@ export function TopBar({
           {roleLabel}
         </span>
 
-        <Link prefetch={false}
-          href="/reservations?status=WAITING"
-          aria-label={`${alertCount} ${t.alerts}`}
-          className="relative grid h-9 w-9 place-items-center rounded-lg border border-line text-muted transition hover:bg-subtle"
-        >
-          <Icon name="bell" className="h-4 w-4" />
-          {alertCount > 0 && (
-            <span className="absolute -top-1 -end-1 grid h-4 min-w-4 place-items-center rounded-full bg-[color:var(--color-danger)] px-1 text-[10px] font-bold text-white">
-              {alertCount}
-            </span>
-          )}
-        </Link>
+        <NotificationsBell
+          items={notices}
+          timeZone={reference.provider.timezone}
+          locale={locale}
+          labels={{
+            notifications: t.notifications,
+            empty: t.noNotifications,
+            kinds: {
+              UPCOMING: t.upcomingVisit,
+              NEW_PATIENT: t.newPatient,
+              INSURANCE: t.insuranceExpiring2,
+              STOCK: t.lowStockNotice,
+            },
+          }}
+        />
 
         <div className="flex items-center gap-2 ps-1">
           <Avatar name={me.email} />

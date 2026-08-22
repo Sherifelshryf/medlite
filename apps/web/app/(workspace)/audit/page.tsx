@@ -47,6 +47,7 @@ export default async function AuditPage({
 
   const query = new URLSearchParams({ pageSize: '60' });
   if (params.entityType) query.set('entityType', params.entityType);
+  if (params.q) query.set('q', params.q);
 
   const me = await getMe();
   if (!me.permissions.includes('audit:view')) {
@@ -75,7 +76,9 @@ export default async function AuditPage({
         <AuditFilters
           entityType={params.entityType ?? ''}
           entityTypes={log.entityTypes}
+          q={params.q ?? ''}
           label={t.allEntities}
+          searchPlaceholder={t.searchAudit}
         />
       </Card>
 
