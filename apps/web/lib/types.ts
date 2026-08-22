@@ -20,6 +20,7 @@ export interface PatientSummary {
   fullNameAr: string | null;
   gender: string | null;
   chronicConditions: string | null;
+  dateOfBirth: string | null;
   insuranceDiscount: string | null;
   mobile: string;
   ageYears: number | null;
@@ -313,4 +314,12 @@ export interface DailyCash {
   byCash: number;
   byCard: number;
   expectedInRegister: number;
+}
+
+export interface YearRow {
+  year: string;
+  appointments: number;
+  completed: number;
+  revenue: number;
+  revenueChange: number | null;
 }

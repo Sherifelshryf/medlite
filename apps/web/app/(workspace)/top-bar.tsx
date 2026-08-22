@@ -108,10 +108,8 @@ export function TopBar({
         <div className="flex items-center gap-2 ps-1">
           <Avatar name={me.email} />
           <div className="hidden min-w-0 leading-tight xl:block">
-            <p className="truncate text-sm font-semibold">{me.email.split('@')[0]}</p>
-            <p className="truncate text-[11px] text-muted">
-              {me.permissions.length} {t.permissions}
-            </p>
+            <p className="truncate text-sm font-semibold">{me.doctorName ?? me.email.split('@')[0]}</p>
+            <p className="truncate text-[11px] text-muted">{roleLabel}</p>
           </div>
         </div>
       </div>

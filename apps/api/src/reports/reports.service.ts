@@ -173,6 +173,45 @@ export class ReportsService {
     };
   }
 
+  /** Revenue by calendar year, with the change from the year before. */
+  async yearly(user: AuthUser, years = 3) {
+    const timeZone = await this.timezoneOf(user.providerId);
+    const thisYear = Number(toProviderDateKey(new Date(), timeZone).slice(0, 4));
+
+    const rows: { year: string; appointments: number; completed: number; revenue: number }[] = [];
+    for (let offset = years - 1; offset >= 0; offset -= 1) {
+      const year = thisYear - offset;
+      const { start } = providerDayRange(`${year}-01-01`, timeZone);
+      const { start: end } = providerDayRange(`${year + 1}-01-01`, timeZone);
+
+      const where = { providerId: user.providerId, scheduledAt: { gte: start, lt: end } };
+      const [appointments, completed, revenue, packages] = await Promise.all([
+        this.prisma.appointment.count({ where }),
+        this.prisma.appointment.count({ where: { ...where, status: AppointmentStatus.DONE } }),
+        this.prisma.appointment.aggregate({
+          where: { ...where, status: AppointmentStatus.DONE },
+          _sum: { fee: true },
+        }),
+        this.prisma.patientPackage.aggregate({
+          where: { providerId: user.providerId, isPaid: true, paidAt: { gte: start, lt: end } },
+          _sum: { amount: true },
+        }),
+      ]);
+
+      rows.push({
+        year: String(year),
+        appointments,
+        completed,
+        revenue: Number(revenue._sum.fee ?? 0) + Number(packages._sum.amount ?? 0),
+      });
+    }
+
+    return rows.map((row, index) => ({
+      ...row,
+      revenueChange: index === 0 ? null : delta(row.revenue, rows[index - 1].revenue),
+    }));
+  }
+
   /**
    * The day's cash sheet: what should be in the register, broken down by where
    * it came from, so the count at close can be checked against it.

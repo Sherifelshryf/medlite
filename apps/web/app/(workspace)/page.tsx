@@ -276,7 +276,14 @@ export default async function DashboardPage({
                         id={appointment.id}
                         paid={appointment.isPaid}
                         method={appointment.paymentMethod}
-                        labels={{ paid: t.paid, unpaid: t.unpaid, cash: t.byCash, card: t.byCard }}
+                        coveredByPackage={appointment.patientPackage !== null}
+                        labels={{
+                          paid: t.paid,
+                          unpaid: t.unpaid,
+                          cash: t.byCash,
+                          card: t.byCard,
+                          paidByPackage: t.paidByPackage,
+                        }}
                         paymentLabels={paymentLabels}
                       />
                     )}

@@ -53,6 +53,17 @@ export default async function PackagesPage({
     amount: t.amount,
     markPaid: t.markPaid,
     selectOne: t.selectOne,
+    howPaid: t.howWasItPaid,
+    cash: t.payInCash,
+    card: t.payByCard,
+  };
+
+  const paymentLabels = {
+    howWasItPaid: t.howWasItPaid,
+    cash: t.payInCash,
+    card: t.payByCard,
+    cardGoesToBank: t.cardGoesToBank,
+    cancel: t.cancel2,
   };
 
   return (
@@ -208,7 +219,14 @@ export default async function PackagesPage({
                       <InvoicePaidButton
                         id={invoice.id}
                         paid={invoice.isPaid}
-                        labels={{ markPaid: t.markPaid, markUnpaid: t.markUnpaid }}
+                        method={invoice.paymentMethod}
+                        labels={{
+                          markPaid: t.markPaid,
+                          markUnpaid: t.markUnpaid,
+                          cash: t.byCash,
+                          card: t.byCard,
+                        }}
+                        paymentLabels={paymentLabels}
                       />
                     )}
                   </div>

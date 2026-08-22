@@ -2,6 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { ApiError, api } from '@/lib/api';
+import { createPatientFromForm } from '@/lib/patient-form';
 import type { Appointment, Paged, PatientSummary, Slot } from '@/lib/types';
 
 export async function searchPatientsAction(q: string): Promise<PatientSummary[]> {
@@ -104,25 +105,5 @@ export async function createPatientAction(
   _prev: { error?: string; patient?: PatientSummary } | null,
   formData: FormData,
 ): Promise<{ error?: string; patient?: PatientSummary }> {
-  const fullName = String(formData.get('fullName') ?? '').trim();
-  const mobile = String(formData.get('mobile') ?? '').trim();
-  const ageRaw = String(formData.get('ageYears') ?? '').trim();
-
-  if (fullName.length < 2) return { error: 'Enter the patient name.' };
-  if (mobile.length < 6) return { error: 'Enter a valid mobile number.' };
-
-  try {
-    const patient = await api<PatientSummary>('/patients', {
-      method: 'POST',
-      body: JSON.stringify({
-        fullName,
-        mobile,
-        ...(ageRaw ? { ageYears: Number(ageRaw) } : {}),
-      }),
-    });
-    return { patient };
-  } catch (error) {
-    if (error instanceof ApiError) return { error: error.message };
-    return { error: 'Could not add the patient.' };
-  }
+  return createPatientFromForm(formData);
 }

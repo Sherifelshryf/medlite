@@ -63,3 +63,37 @@ export function providerToday(timeZone: string): string {
     day: '2-digit',
   }).format(new Date());
 }
+
+/**
+ * Age as staff say it: years, months and days. A bare number of years is not
+ * enough for an infant, where the difference between two months and ten
+ * matters clinically.
+ */
+export function formatAge(
+  dateOfBirth: string | null,
+  fallbackYears: number | null,
+  words: { years: string; months: string; days: string; old: string },
+): string {
+  if (!dateOfBirth) return fallbackYears === null ? '—' : `${fallbackYears} ${words.years}`;
+
+  const born = new Date(dateOfBirth);
+  const now = new Date();
+  if (Number.isNaN(born.getTime()) || born > now) return '—';
+
+  let years = now.getUTCFullYear() - born.getUTCFullYear();
+  let months = now.getUTCMonth() - born.getUTCMonth();
+  let days = now.getUTCDate() - born.getUTCDate();
+
+  if (days < 0) {
+    // Borrow from the previous month, whose length varies.
+    const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).getUTCDate();
+    days += previous;
+    months -= 1;
+  }
+  if (months < 0) {
+    months += 12;
+    years -= 1;
+  }
+
+  return `${years} ${words.years} ${months} ${words.months} ${days} ${words.days} ${words.old}`.trim();
+}

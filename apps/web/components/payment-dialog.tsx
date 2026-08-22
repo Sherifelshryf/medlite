@@ -56,7 +56,7 @@ export function PaymentDialog({
               onClick={() => choose('CASH')}
               className="grid place-items-center gap-1.5 rounded-lg border border-line py-4 text-sm font-bold transition hover:border-[color:var(--color-brand)] hover:bg-[color:var(--color-brand-soft)] disabled:opacity-50"
             >
-              <Icon name="wallet" className="h-5 w-5" />
+              <Icon name="cash" className="h-5 w-5" />
               {labels.cash}
             </button>
             <button
@@ -65,7 +65,7 @@ export function PaymentDialog({
               onClick={() => choose('CARD')}
               className="grid place-items-center gap-1.5 rounded-lg border border-line py-4 text-sm font-bold transition hover:border-[color:var(--color-info)] hover:bg-[color:var(--color-info-soft)] disabled:opacity-50"
             >
-              <Icon name="package" className="h-5 w-5" />
+              <Icon name="card" className="h-5 w-5" />
               {labels.card}
             </button>
           </div>

@@ -243,6 +243,19 @@ export const DICTIONARY = {
     byCash: 'Cash',
     byCard: 'Card',
     collectedTotal: 'Collected today',
+    ageYears: 'years',
+    ageMonths: 'months',
+    ageDays: 'days',
+    ageOld: 'old',
+    editDoctor: 'Edit doctor',
+    paidByPackage: 'Paid by package',
+    sessionUsed: 'Session used',
+    dailyReport: 'Daily report',
+    monthlyReport: 'Monthly report',
+    yearlyReport: 'Yearly report',
+    year: 'Year',
+    vsLastYear: 'vs last year',
+
 
 
 
@@ -540,6 +553,19 @@ export const DICTIONARY = {
     byCash: 'نقداً',
     byCard: 'بطاقة',
     collectedTotal: 'إجمالي التحصيل',
+    ageYears: 'سنة',
+    ageMonths: 'شهر',
+    ageDays: 'يوم',
+    ageOld: '',
+    editDoctor: 'تعديل بيانات الطبيب',
+    paidByPackage: 'مدفوع بالباقة',
+    sessionUsed: 'تم استخدام جلسة',
+    dailyReport: 'التقرير اليومي',
+    monthlyReport: 'التقرير الشهري',
+    yearlyReport: 'التقرير السنوي',
+    year: 'السنة',
+    vsLastYear: 'مقارنة بالعام السابق',
+
 
 
 

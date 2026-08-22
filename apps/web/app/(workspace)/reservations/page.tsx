@@ -3,7 +3,13 @@ import { api } from '@/lib/api';
 import { formatTime, getMe, getReference, getTimezone, providerToday } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict, STATUS_LABEL } from '@/lib/i18n';
-import type { Appointment, AppointmentDetail, DoctorRow, Paged } from '@/lib/types';
+import type {
+  Appointment,
+  AppointmentDetail,
+  DoctorRow,
+  InventoryItem,
+  Paged,
+} from '@/lib/types';
 import { Icon } from '@/components/icons';
 import {
   Avatar,
@@ -15,7 +21,7 @@ import {
   PriorityBadge,
   StatusPill,
 } from '@/components/ui';
-import { QueueAction } from '../queue-actions';
+import { PaidToggle, QueueAction } from '../queue-actions';
 import { Filters } from './filters';
 import { DetailPanel } from './detail-panel';
 
@@ -52,7 +58,39 @@ export default async function ReservationsPage({
     : null;
 
   const labels = { checkIn: t.checkIn, startVisit: t.startVisit, complete: t.complete };
-  const canComplete = (await getMe()).permissions.includes('appointment:complete');
+  const me = await getMe();
+  const canComplete = me.permissions.includes('appointment:complete');
+  const canTakePayment = me.permissions.includes('appointment:payment');
+
+  // The same actions as the dashboard queue: a row should not offer different
+  // options depending on which screen it is being read from.
+  const stock = me.permissions.includes('inventory:record')
+    ? await api<{ items: InventoryItem[] }>('/inventory?stock=in_stock')
+        .then((r) =>
+          r.items.map((i) => ({ id: i.id, name: i.name, unit: i.unit, quantity: Number(i.quantity) })),
+        )
+        .catch(() => [])
+    : [];
+
+  const paymentLabels = {
+    howWasItPaid: t.howWasItPaid,
+    cash: t.payInCash,
+    card: t.payByCard,
+    cardGoesToBank: t.cardGoesToBank,
+    cancel: t.cancel2,
+  };
+
+  const completeLabels = {
+    completeVisit: t.completeVisit,
+    clinicalNotes: t.clinicalNotes,
+    medications: t.medications,
+    whatWasUsed: t.whatWasUsed,
+    addUsedItem: t.addUsedItem,
+    reviewBeforeClosing: t.reviewBeforeClosing,
+    nothingUsed: t.nothingUsed,
+    inStock: t.inStockLabel,
+    cancel: t.cancel2,
+  };
 
   return (
     <main className="space-y-4 p-4 lg:p-6">
@@ -164,19 +202,40 @@ export default async function ReservationsPage({
                         </td>
 
                         <td className="px-4 py-3 text-end align-top">
-                          <QueueAction
-                            id={appointment.id}
-                            status={appointment.status}
-                            patientName={appointment.patient.fullName}
-                            labels={labels}
-                            canComplete={canComplete}
-                            confirmLabels={{
-                              title: t.confirmComplete,
-                              hint: t.confirmCompleteHint,
-                              confirm: t.yesComplete,
-                              cancel: t.cancel2,
-                            }}
-                          />
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            {canTakePayment && (
+                              <PaidToggle
+                                id={appointment.id}
+                                paid={appointment.isPaid}
+                                method={appointment.paymentMethod}
+                                coveredByPackage={appointment.patientPackage !== null}
+                                labels={{
+                                  paid: t.paid,
+                                  unpaid: t.unpaid,
+                                  cash: t.byCash,
+                                  card: t.byCard,
+                                  paidByPackage: t.paidByPackage,
+                                }}
+                                paymentLabels={paymentLabels}
+                              />
+                            )}
+                            <QueueAction
+                              id={appointment.id}
+                              status={appointment.status}
+                              patientName={appointment.patient.fullName}
+                              labels={labels}
+                              canComplete={canComplete}
+                              stock={stock}
+                              canRecordStock={me.permissions.includes('inventory:record')}
+                              completeLabels={completeLabels}
+                              confirmLabels={{
+                                title: t.confirmComplete,
+                                hint: t.confirmCompleteHint,
+                                confirm: t.yesComplete,
+                                cancel: t.cancel2,
+                              }}
+                            />
+                          </div>
                         </td>
                       </tr>
                     );

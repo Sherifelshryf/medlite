@@ -70,7 +70,10 @@ export async function assignPackageAction(_prev: Result | null, form: FormData):
   const body: Record<string, unknown> = { patientId, packageId };
   const amount = text(form, 'amount');
   if (amount) body.amount = Number(amount);
-  if (form.get('markPaid') === 'on') body.markPaid = true;
+  if (form.get('markPaid') === 'on') {
+    body.markPaid = true;
+    body.paymentMethod = text(form, 'paymentMethod') ?? 'CASH';
+  }
 
   try {
     await api('/packages/assignments', { method: 'POST', body: JSON.stringify(body) });
@@ -82,9 +85,16 @@ export async function assignPackageAction(_prev: Result | null, form: FormData):
   return { ok: true };
 }
 
-export async function setInvoicePaidAction(id: string, paid: boolean): Promise<Result> {
+export async function setInvoicePaidAction(
+  id: string,
+  paid: boolean,
+  method: 'CASH' | 'CARD' = 'CASH',
+): Promise<Result> {
   try {
-    await api(`/packages/assignments/${id}/${paid ? 'paid' : 'unpaid'}`, { method: 'POST' });
+    await api(`/packages/assignments/${id}/${paid ? 'paid' : 'unpaid'}`, {
+      method: 'POST',
+      body: JSON.stringify(paid ? { method } : {}),
+    });
   } catch (error) {
     return fail(error, 'Could not update payment.');
   }

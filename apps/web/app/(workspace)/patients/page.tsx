@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { formatDateTime, getMe, getReference, getTimezone } from '@/lib/format';
+import { formatAge, formatDateTime, getMe, getReference, getTimezone } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
 import { documentUrl } from '@/lib/paths';
@@ -25,7 +25,6 @@ interface PatientDocument {
 
 interface PatientDetail extends PatientSummary {
   notes: string | null;
-  dateOfBirth: string | null;
   chronicConditions: string | null;
   documents: PatientDocument[];
   appointments: {
@@ -167,7 +166,15 @@ export default async function PatientsPage({
 
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Fact label={t.gender} value={selected.gender ?? '—'} />
-                  <Fact label={t.age} value={selected.ageYears ? String(selected.ageYears) : '—'} />
+                  <Fact
+                    label={t.age}
+                    value={formatAge(selected.dateOfBirth, selected.ageYears, {
+                      years: t.ageYears,
+                      months: t.ageMonths,
+                      days: t.ageDays,
+                      old: t.ageOld,
+                    })}
+                  />
                   <Fact
                     label={t.appointments}
                     value={String(selected.appointments.length)}

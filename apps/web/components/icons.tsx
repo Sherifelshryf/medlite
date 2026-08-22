@@ -46,7 +46,11 @@ export const Icons = {
   arrow: wrap(<path d="M5 12h14M13 6l6 6-6 6" />),
   warning: wrap(<><path d="M12 4 2.5 20h19L12 4Z" /><path d="M12 10v4M12 17.5v.5" /></>),
   trend: wrap(<><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>),
-  wallet: wrap(<><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16.5 14.5h1.5" /></>),
+  /** Banknotes, for cash. */
+  cash: wrap(<><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 9.5v5M18 9.5v5" /></>),
+  /** A payment card, with the magnetic stripe that makes it read as one. */
+  card: wrap(<><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 9.5h20M5.5 14.5h3" /></>),
+  wallet: wrap(<><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a2 2 0 0 1 2 2v1" /><rect x="3" y="7.5" width="18" height="11.5" rx="2" /><path d="M16.5 13.5h1.5" /></>),
   door: wrap(<><path d="M4 21V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v17" /><path d="M3 21h18M11.5 12v1.5" /></>),
 };
 

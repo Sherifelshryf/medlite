@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState, useTransition } from 'react';
 import type { PackageRow } from '@/lib/types';
 import { Icon } from '@/components/icons';
+import { PaymentDialog, type PaymentLabels } from '@/components/payment-dialog';
 import {
   assignPackageAction,
   removePackageAction,
@@ -30,6 +31,9 @@ export interface PackageLabels {
   amount: string;
   markPaid: string;
   selectOne: string;
+  howPaid: string;
+  cash: string;
+  card: string;
 }
 
 function Dialog({
@@ -162,6 +166,7 @@ export function AssignDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [packageId, setPackageId] = useState('');
+  const [payNow, setPayNow] = useState(false);
   const [state, action, pending] = useActionState(assignPackageAction, null);
 
   useEffect(() => {
@@ -225,9 +230,25 @@ export function AssignDialog({
             <Field label={`${labels.amount} (${currency})`} name="amount" type="number" />
 
             <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" name="markPaid" className="accent-[color:var(--color-brand)]" />
+              <input
+                type="checkbox"
+                name="markPaid"
+                checked={payNow}
+                onChange={(event) => setPayNow(event.target.checked)}
+                className="accent-[color:var(--color-brand)]"
+              />
               {labels.markPaid}
             </label>
+
+            {payNow && (
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold">{labels.howPaid}</span>
+                <select name="paymentMethod" defaultValue="CASH" className={field}>
+                  <option value="CASH">{labels.cash}</option>
+                  <option value="CARD">{labels.card}</option>
+                </select>
+              </label>
+            )}
 
             <Footer pending={pending} error={state?.error} labels={labels} onClose={() => setOpen(false)} />
           </form>
@@ -277,27 +298,47 @@ export function RemovePackageButton({ id, label }: { id: string; label: string }
 export function InvoicePaidButton({
   id,
   paid,
+  method,
   labels,
+  paymentLabels,
 }: {
   id: string;
   paid: boolean;
-  labels: { markPaid: string; markUnpaid: string };
+  method?: 'CASH' | 'CARD' | null;
+  labels: { markPaid: string; markUnpaid: string; cash: string; card: string };
+  paymentLabels: PaymentLabels;
 }) {
   const [pending, start] = useTransition();
+  const [asking, setAsking] = useState(false);
 
   return (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={() => start(() => void setInvoicePaidAction(id, !paid))}
-      className={`ms-auto rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
-        paid
-          ? 'border border-line text-muted hover:bg-subtle'
-          : 'bg-[color:var(--color-brand)] text-white hover:bg-[color:var(--color-brand-dark)]'
-      }`}
-    >
-      {pending ? '…' : paid ? labels.markUnpaid : labels.markPaid}
-    </button>
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        // Taking money asks how; reversing it needs no question.
+        onClick={() => (paid ? start(() => void setInvoicePaidAction(id, false)) : setAsking(true))}
+        className={`ms-auto rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-50 ${
+          paid
+            ? 'border border-line text-muted hover:bg-subtle'
+            : 'bg-[color:var(--color-brand)] text-white hover:bg-[color:var(--color-brand-dark)]'
+        }`}
+      >
+        {pending
+          ? '…'
+          : paid
+            ? `${labels.markUnpaid}${method === 'CARD' ? ` · ${labels.card}` : method === 'CASH' ? ` · ${labels.cash}` : ''}`
+            : labels.markPaid}
+      </button>
+
+      {asking && (
+        <PaymentDialog
+          labels={paymentLabels}
+          onClose={() => setAsking(false)}
+          onChoose={(chosen) => setInvoicePaidAction(id, true, chosen)}
+        />
+      )}
+    </>
   );
 }
 

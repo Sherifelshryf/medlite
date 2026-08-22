@@ -2,7 +2,7 @@ import { api } from '@/lib/api';
 import { getMe, getReference } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
-import type { DailyCash, ReportsOverview } from '@/lib/types';
+import type { DailyCash, ReportsOverview, YearRow } from '@/lib/types';
 import { NoAccess } from '@/components/no-access';
 import { Card, CardHeader, EmptyState, PageHeaderCard, StatCard } from '@/components/ui';
 import { DailyCashCard } from '../daily-cash';
@@ -39,10 +39,11 @@ export default async function ReportsPage({
     return <NoAccess title={t.reports} message={t.notPermitted} />;
   }
 
-  const [reference, overview, cash] = await Promise.all([
+  const [reference, overview, cash, yearly] = await Promise.all([
     getReference(),
     api<ReportsOverview>('/reports/overview?months=6'),
     api<DailyCash>(`/reports/daily${params.date ? `?date=${params.date}` : ''}`),
+    api<YearRow[]>('/reports/yearly').catch(() => [] as YearRow[]),
   ]);
 
   const currency = reference.provider.currency;
@@ -54,6 +55,28 @@ export default async function ReportsPage({
       <PageHeaderCard
         title={t.reports}
         subtitle={`${overview.months.length} ${t.month.toLowerCase()}s · ${reference.provider.name}`}
+      />
+
+      {/* The day's sheet first: it is the one a person acts on before close.
+          Monthly and yearly are for looking back. */}
+      <DailyCashCard
+        cash={cash}
+        currency={currency}
+        labels={{
+          dailyCash: t.dailyReport,
+          fromAppointments: t.fromAppointments,
+          ofWhichVaccines: t.ofWhichVaccines,
+          fromPackages: t.fromPackages,
+          sessionsRedeemed: t.sessionsRedeemed,
+          outstanding: t.outstanding,
+          discountsGiven: t.discountsGiven,
+          expectedInRegister: t.expectedInRegister,
+          reconcileHint: t.reconcileHint,
+          noRevenue: t.noRevenue,
+          collectedTotal: t.collectedTotal,
+          byCash: t.byCash,
+          byCard: t.byCard,
+        }}
       />
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -83,28 +106,10 @@ export default async function ReportsPage({
         />
       </section>
 
-      <DailyCashCard
-        cash={cash}
-        currency={currency}
-        labels={{
-          dailyCash: t.dailyCash,
-          fromAppointments: t.fromAppointments,
-          ofWhichVaccines: t.ofWhichVaccines,
-          fromPackages: t.fromPackages,
-          sessionsRedeemed: t.sessionsRedeemed,
-          outstanding: t.outstanding,
-          discountsGiven: t.discountsGiven,
-          expectedInRegister: t.expectedInRegister,
-          reconcileHint: t.reconcileHint,
-          noRevenue: t.noRevenue,
-          collectedTotal: t.collectedTotal,
-          byCash: t.byCash,
-          byCard: t.byCard,
-        }}
-      />
+
 
       <Card className="overflow-hidden">
-        <CardHeader icon="chart" title={t.monthlyRevenue} subtitle={t.vsLastMonth} />
+        <CardHeader icon="chart" title={t.monthlyReport} subtitle={t.vsLastMonth} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-sm">
             <thead>
@@ -143,6 +148,38 @@ export default async function ReportsPage({
           </table>
         </div>
       </Card>
+
+      {yearly.length > 0 && (
+        <Card className="overflow-hidden">
+          <CardHeader icon="trend" title={t.yearlyReport} subtitle={t.vsLastYear} />
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead>
+                <tr className="border-b border-line bg-subtle text-[11px] font-bold tracking-wide text-faint uppercase">
+                  <th className="px-4 py-2.5 text-start">{t.year}</th>
+                  <th className="px-4 py-2.5 text-end">{t.appointments}</th>
+                  <th className="px-4 py-2.5 text-end">{t.completedVisits}</th>
+                  <th className="px-4 py-2.5 text-end">{t.revenue}</th>
+                  <th className="px-4 py-2.5 text-end">{t.vsLastYear}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {yearly.map((row) => (
+                  <tr key={row.year} className="border-b border-line last:border-0">
+                    <td className="px-4 py-3 font-semibold">{row.year}</td>
+                    <td className="px-4 py-3 text-end tabular-nums">{row.appointments}</td>
+                    <td className="px-4 py-3 text-end tabular-nums">{row.completed}</td>
+                    <td className="px-4 py-3 text-end font-semibold tabular-nums">{money(row.revenue)}</td>
+                    <td className="px-4 py-3 text-end">
+                      <Change value={row.revenueChange} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>

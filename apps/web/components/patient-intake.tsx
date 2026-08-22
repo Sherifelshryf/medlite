@@ -21,7 +21,6 @@ export interface IntakeLabels {
   insuranceDiscount: string;
   female: string;
   male: string;
-  other: string;
   selectOne: string;
   noInsurance: string;
   submit: string;
@@ -66,13 +65,18 @@ export function PatientIntakeFields({ labels }: { labels: IntakeLabels }) {
             <option value="">{labels.selectOne}</option>
             <option value="Female">{labels.female}</option>
             <option value="Male">{labels.male}</option>
-            <option value="Other">{labels.other}</option>
           </select>
         </Labelled>
-        <Labelled label={labels.dateOfBirth}>
-          {/* Date of birth rather than a typed age: age is derived, and a
-              stored number silently goes stale. */}
-          <input name="dateOfBirth" type="date" className={field} />
+        <Labelled label={labels.dateOfBirth} required>
+          {/* Date of birth rather than a typed age: age is derived from it, so
+              it cannot go stale, and it cannot be in the future. */}
+          <input
+            name="dateOfBirth"
+            type="date"
+            max={new Date().toISOString().slice(0, 10)}
+            required
+            className={field}
+          />
         </Labelled>
       </div>
 

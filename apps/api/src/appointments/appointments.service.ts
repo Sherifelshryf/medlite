@@ -381,6 +381,10 @@ export class AppointmentsService {
       }),
     ]);
 
+    if (dto.status === AppointmentStatus.DONE && existing.patientPackageId) {
+      await this.spendPackageSession(user, id, existing.patientPackageId);
+    }
+
     await this.audit.record({
       providerId: user.providerId,
       actorUserId: user.userId,
@@ -442,26 +446,7 @@ export class AppointmentsService {
       await this.inventory.recordConsumables(user, id, dto.items);
     }
 
-    const done = await this.changeStatus(user, id, { status: AppointmentStatus.DONE });
-
-    // The session is spent now the visit has happened, and only once.
-    if (existing.patientPackageId) {
-      const already = await this.prisma.packageUsage.count({ where: { appointmentId: id } });
-      if (already === 0) {
-        await this.prisma.packageUsage.create({
-          data: {
-            providerId: user.providerId,
-            patientPackageId: existing.patientPackageId,
-            serviceId: await this.anyServiceId(user.providerId),
-            appointmentId: id,
-            quantity: 1,
-            recordedById: user.userId,
-          },
-        });
-      }
-    }
-
-    return done;
+    return this.changeStatus(user, id, { status: AppointmentStatus.DONE });
   }
 
   cancel(user: AuthUser, id: string, dto: CancelAppointmentDto) {
@@ -790,6 +775,39 @@ export class AppointmentsService {
       select: { id: true },
     });
     if (!clinic) throw new NotFoundException('Clinic not found in this branch');
+  }
+
+  /**
+   * Spends one session against the patient's package, once and only once for
+   * a given appointment however it was completed.
+   */
+  private async spendPackageSession(
+    user: AuthUser,
+    appointmentId: string,
+    patientPackageId: string,
+  ): Promise<void> {
+    const already = await this.prisma.packageUsage.count({ where: { appointmentId } });
+    if (already > 0) return;
+
+    await this.prisma.packageUsage.create({
+      data: {
+        providerId: user.providerId,
+        patientPackageId,
+        serviceId: await this.anyServiceId(user.providerId),
+        appointmentId,
+        quantity: 1,
+        recordedById: user.userId,
+      },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'package.session_used',
+      entityType: 'patient_package',
+      entityId: patientPackageId,
+      metadata: { appointmentId },
+    });
   }
 
   /**

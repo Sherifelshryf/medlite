@@ -137,18 +137,30 @@ export function PaidToggle({
   id,
   paid,
   method,
+  coveredByPackage = false,
   labels,
   paymentLabels,
 }: {
   id: string;
   paid: boolean;
   method?: 'CASH' | 'CARD' | null;
-  labels: { paid: string; unpaid: string; cash: string; card: string };
+  coveredByPackage?: boolean;
+  labels: { paid: string; unpaid: string; cash: string; card: string; paidByPackage: string };
   paymentLabels: PaymentLabels;
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+
+  // Nothing to collect: the session was bought when the package was sold.
+  if (coveredByPackage) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-[color:var(--color-violet-soft)] px-2 py-1 text-[11px] font-bold whitespace-nowrap text-[color:var(--color-violet)]">
+        <Icon name="package" className="h-3 w-3" />
+        {labels.paidByPackage}
+      </span>
+    );
+  }
 
   const toggle = (
     <button

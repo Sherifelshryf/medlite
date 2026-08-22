@@ -15,6 +15,12 @@ export class ReportsController {
     return this.reports.overview(user, query);
   }
 
+  @Get('yearly')
+  @RequirePermissions('report:view')
+  yearly(@CurrentUser() user: AuthUser) {
+    return this.reports.yearly(user);
+  }
+
   /** The day's cash sheet, also shown on the dashboard. */
   @Get('daily')
   @RequirePermissions('report:view')

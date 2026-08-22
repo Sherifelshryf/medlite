@@ -65,7 +65,7 @@ export default async function DoctorsPage({
   const canRemove = me.permissions.includes('doctor:delete');
   const dialogLabels: DoctorDialogLabels = {
     addDoctor: t.addDoctor,
-    editDoctor: t.editItem,
+    editDoctor: t.editDoctor,
     doctorName: t.doctorName,
     specialty: t.specialty,
     clinic: t.clinic,

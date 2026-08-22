@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { ApiError, api, apiUpload, login } from '@/lib/api';
+import { createPatientFromForm } from '@/lib/patient-form';
 import type { AppointmentStatus } from '@/lib/types';
 import { clearSession, readRefreshToken } from '@/lib/session';
 import { readLocale, writeLocale } from '@/lib/locale';
@@ -84,78 +85,11 @@ export async function registerPatientAction(
   _prev: { error?: string } | null,
   formData: FormData,
 ): Promise<{ error?: string }> {
-  const value = (key: string): string | undefined => {
-    const raw = formData.get(key);
-    const text = typeof raw === 'string' ? raw.trim() : '';
-    return text.length ? text : undefined;
-  };
-
-  const fullName = value('fullName');
-  const mobile = value('mobile');
-  if (!fullName || fullName.length < 2) return { error: 'Enter the patient name.' };
-  if (!mobile || mobile.length < 6) return { error: 'Enter a valid mobile number.' };
-
-  const insurer = value('insuranceProvider');
-  const insuranceExpiry = value('insuranceExpiry');
-  const card = formData.get('insuranceCard');
-  const hasCard = card instanceof File && card.size > 0;
-
-  // Both checks run here as well as in the form, because a form control is
-  // not a security boundary.
-  if (insurer && !insuranceExpiry) {
-    return { error: 'Add the insurance expiry date.' };
-  }
-  if (insurer && !hasCard) {
-    return { error: 'Attach a photo or PDF of the insurance card.' };
-  }
-
-  const body: Record<string, unknown> = { fullName, mobile };
-  for (const key of ['fullNameAr', 'gender', 'chronicConditions'] as const) {
-    const found = value(key);
-    if (found) body[key] = found;
-  }
-  if (insurer) {
-    body.insuranceProvider = insurer;
-    body.insuranceExpiry = new Date(insuranceExpiry!).toISOString();
-    const discount = value('insuranceDiscount');
-    if (discount) body.insuranceDiscount = Number(discount);
-  }
-
-  // Age is derived from the date of birth rather than typed, so it cannot
-  // silently go stale.
-  const dob = value('dateOfBirth');
-  if (dob) {
-    body.dateOfBirth = dob;
-    const born = new Date(dob);
-    const now = new Date();
-    let age = now.getFullYear() - born.getFullYear();
-    const monthDelta = now.getMonth() - born.getMonth();
-    if (monthDelta < 0 || (monthDelta === 0 && now.getDate() < born.getDate())) age -= 1;
-    if (age >= 0 && age <= 130) body.ageYears = age;
-  }
-
-  let created: { id: string };
-  try {
-    created = await api<{ id: string }>('/patients', { method: 'POST', body: JSON.stringify(body) });
-  } catch (error) {
-    return { error: error instanceof ApiError ? error.message : 'Could not register the patient.' };
-  }
-
-  if (hasCard) {
-    const upload = new FormData();
-    upload.append('file', card as File);
-    try {
-      await apiUpload(`/patients/${created.id}/documents?kind=INSURANCE_CARD`, upload);
-    } catch (error) {
-      // The record exists; say so plainly rather than pretending it failed,
-      // and let staff attach the card from the record.
-      const detail = error instanceof ApiError ? error.message : 'the upload failed';
-      return { error: `${fullName} was registered, but the card was not saved: ${detail}` };
-    }
-  }
+  const result = await createPatientFromForm(formData);
+  if (result.error) return { error: result.error };
 
   revalidatePath('/patients');
-  redirect(`/patients?selected=${created.id}`);
+  redirect(`/patients?selected=${result.patient!.id}`);
 }
 
 /** Attaches a document to an existing patient record. */
