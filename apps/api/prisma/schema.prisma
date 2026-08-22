@@ -44,6 +44,7 @@ model Provider {
   inventoryItems      InventoryItem[]
   inventoryUsages     InventoryUsage[]
   auditLogs           AuditLog[]
+  paymentAlerts       PaymentAlert[]
 
   @@map("providers")
 }
@@ -495,6 +496,7 @@ model Appointment {
 
   statusHistory    AppointmentStatusHistory[]
   packageUsages    PackageUsage[]
+  paymentAlerts    PaymentAlert[]
   inventoryUsages  InventoryUsage[]
   patientPackage   PatientPackage?            @relation(fields: [patientPackageId], references: [id])
   patientPackageId String?                    @db.Uuid
@@ -619,6 +621,28 @@ model PackageUsage {
   @@index([providerId])
   @@index([patientPackageId])
   @@map("package_usage")
+}
+
+/// Raised when a clinician is stopped from closing a visit because it has not
+/// been paid for. It is the front desk who can act on that, so the block has
+/// to reach them rather than dying as an error on the doctor's screen.
+model PaymentAlert {
+  id            String    @id @default(uuid()) @db.Uuid
+  providerId    String    @db.Uuid
+  appointmentId String    @db.Uuid
+  /// The clinician who hit the block.
+  raisedById    String?   @db.Uuid
+  amount        Decimal   @db.Decimal(10, 2)
+  raisedAt      DateTime  @default(now())
+  /// Set once the money is taken, which is what makes the alert go away.
+  clearedAt     DateTime?
+
+  provider    Provider    @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@index([providerId, clearedAt])
+  @@index([appointmentId])
+  @@map("payment_alerts")
 }
 
 // -------------------------------------------------------------- inventory

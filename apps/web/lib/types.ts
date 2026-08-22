@@ -62,6 +62,17 @@ export interface PackageAssignment {
   sessionsTotal: number;
   sessionsUsed: number;
   sessionsRemaining: number;
+  usages: {
+    id: string;
+    quantity: number;
+    usedAt: string;
+    appointment: {
+      id: string;
+      scheduledAt: string;
+      doctor: { fullName: string };
+      clinic: { name: string };
+    } | null;
+  }[];
   isPaid: boolean;
   paymentMethod: 'CASH' | 'CARD' | null;
   paidAt: string | null;
@@ -266,12 +277,16 @@ export interface AppointmentConsumable {
 
 export interface Notice {
   id: string;
-  kind: 'UPCOMING' | 'NEW_PATIENT' | 'INSURANCE' | 'STOCK';
+  kind: 'UPCOMING' | 'NEW_PATIENT' | 'INSURANCE' | 'STOCK' | 'PAYMENT_DUE';
   title: string;
   detail: string;
   href: string;
   severity: 'info' | 'warn' | 'danger';
   at: string | null;
+  /** Worth interrupting for: shown as a dialog, not just a line in the bell. */
+  urgent?: boolean;
+  /** The record the notice is about, when it can be acted on in place. */
+  actionId?: string;
 }
 
 export interface MonthRow {

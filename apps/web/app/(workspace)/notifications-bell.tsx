@@ -11,6 +11,7 @@ const KIND_ICON = {
   NEW_PATIENT: 'users',
   INSURANCE: 'shield',
   STOCK: 'box',
+  PAYMENT_DUE: 'cash',
 } as const;
 
 const SEVERITY = {

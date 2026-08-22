@@ -101,6 +101,7 @@ export function TopBar({
               NEW_PATIENT: t.newPatient,
               INSURANCE: t.insuranceExpiring2,
               STOCK: t.lowStockNotice,
+              PAYMENT_DUE: t.paymentDueNotice,
             },
           }}
         />

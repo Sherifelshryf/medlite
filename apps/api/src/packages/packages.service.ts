@@ -169,7 +169,24 @@ export class PackagesService {
             doctor: { select: { id: true, fullName: true } },
           },
         },
-        usages: { select: { id: true, quantity: true } },
+        usages: {
+          // Enough to show what each session was actually spent on, so a
+          // patient asking where their sessions went can be answered.
+          select: {
+            id: true,
+            quantity: true,
+            usedAt: true,
+            appointment: {
+              select: {
+                id: true,
+                scheduledAt: true,
+                doctor: { select: { fullName: true } },
+                clinic: { select: { name: true } },
+              },
+            },
+          },
+          orderBy: { usedAt: 'desc' },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -242,7 +259,24 @@ export class PackagesService {
             doctor: { select: { id: true, fullName: true } },
           },
         },
-        usages: { select: { id: true, quantity: true } },
+        usages: {
+          // Enough to show what each session was actually spent on, so a
+          // patient asking where their sessions went can be answered.
+          select: {
+            id: true,
+            quantity: true,
+            usedAt: true,
+            appointment: {
+              select: {
+                id: true,
+                scheduledAt: true,
+                doctor: { select: { fullName: true } },
+                clinic: { select: { name: true } },
+              },
+            },
+          },
+          orderBy: { usedAt: 'desc' },
+        },
       },
     });
     if (!row) throw new NotFoundException('Package assignment not found');

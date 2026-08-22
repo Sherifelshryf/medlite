@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { ApiError, api, apiUpload, login } from '@/lib/api';
 import { createPatientFromForm } from '@/lib/patient-form';
-import type { AppointmentStatus } from '@/lib/types';
+import type { AppointmentStatus, Notice } from '@/lib/types';
 import { clearSession, readRefreshToken } from '@/lib/session';
 import { readLocale, writeLocale } from '@/lib/locale';
 
@@ -231,4 +231,17 @@ export async function removeDoctorAction(id: string): Promise<{ error?: string }
   }
   revalidatePath('/doctors');
   return {};
+}
+
+/**
+ * Polled by the front desk so a doctor blocked on an unpaid visit is heard
+ * without anyone having to reload the page.
+ */
+export async function urgentNoticesAction(): Promise<Notice[]> {
+  try {
+    const result = await api<{ items: Notice[] }>('/notifications');
+    return result.items.filter((notice) => notice.urgent);
+  } catch {
+    return [];
+  }
 }

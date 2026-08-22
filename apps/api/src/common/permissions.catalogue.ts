@@ -60,7 +60,10 @@ export const SYSTEM_ROLES: Record<string, { name: string; nameAr: string; permis
   provider_admin: {
     name: 'Administrator',
     nameAr: 'مدير المنشأة',
-    permissions: ALL_PERMISSIONS,
+    // Everything except the clinical record. An administrator may close a
+    // visit that is blocking the queue, but findings and prescriptions belong
+    // to whoever actually saw the patient.
+    permissions: ALL_PERMISSIONS.filter((permission) => permission !== 'appointment:clinical'),
   },
 
   secretary: {

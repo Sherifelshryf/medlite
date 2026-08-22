@@ -886,6 +886,10 @@ describe('Packages, payment and insurance (e2e)', () => {
 
       expect(res.body.fee).toBeNull();
       expect(res.body.patientPackage.invoiceCode).toMatch(/^INV-/);
+      // The session was bought when the package was sold, so there is
+      // nothing left to collect and nobody should be asked for it.
+      expect(res.body.isPaid).toBe(true);
+      expect(res.body.paidAt).not.toBeNull();
 
       // Booking alone must not cost a session: a cancelled visit would
       // otherwise take one with it.
@@ -895,10 +899,22 @@ describe('Packages, payment and insurance (e2e)', () => {
         .expect(200);
       expect(booked.body.sessionsRemaining).toBe(3);
 
+      // Any route to DONE spends the session, not only the clinical one: the
+      // queue button on the dashboard takes the plain status route.
       await api()
-        .post(`/v1/appointments/${res.body.id}/complete`)
+        .post(`/v1/appointments/${res.body.id}/status`)
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ notes: 'Session done.' })
+        .send({ status: 'WAITING' })
+        .expect(201);
+      await api()
+        .post(`/v1/appointments/${res.body.id}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status: 'IN_CLINIC' })
+        .expect(201);
+      await api()
+        .post(`/v1/appointments/${res.body.id}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status: 'DONE' })
         .expect(201);
 
       const after = await api()
@@ -906,6 +922,15 @@ describe('Packages, payment and insurance (e2e)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
       expect(after.body.sessionsRemaining).toBe(2);
+      expect(after.body.sessionsUsed).toBe(1);
+
+      // The ledger says what the session was spent on, so a patient asking
+      // where theirs went can be answered.
+      const spent = after.body.usages.find(
+        (usage: { appointment: { id: string } | null }) => usage.appointment?.id === res.body.id,
+      );
+      expect(spent).toBeDefined();
+      expect(spent.appointment.doctor.fullName).toEqual(expect.any(String));
     });
 
     it("refuses a package that belongs to a different patient", async () => {

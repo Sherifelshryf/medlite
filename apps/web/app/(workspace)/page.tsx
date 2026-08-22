@@ -144,6 +144,9 @@ export default async function DashboardPage({
   const labels = { checkIn: t.checkIn, startVisit: t.startVisit, complete: t.complete };
   const canComplete = me.permissions.includes('appointment:complete');
   const canTakePayment = me.permissions.includes('appointment:payment');
+  // Findings and prescriptions belong to whoever saw the patient. An
+  // administrator may still close a visit, but is only asked to confirm it.
+  const canRecordClinical = me.permissions.includes('appointment:clinical');
 
   const dateLabel = new Date(`${today}T12:00:00Z`).toLocaleDateString(
     locale === 'ar' ? 'ar-EG' : 'en-GB',
@@ -295,8 +298,8 @@ export default async function DashboardPage({
                       labels={labels}
                       canComplete={canComplete}
                       stock={stock}
-                      canRecordStock={me.permissions.includes('inventory:record')}
-                      completeLabels={completeLabels}
+                      canRecordStock={canRecordClinical && me.permissions.includes('inventory:record')}
+                      completeLabels={canRecordClinical ? completeLabels : undefined}
                       confirmLabels={confirmLabels}
                     />
                   </li>

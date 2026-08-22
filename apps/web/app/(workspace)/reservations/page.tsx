@@ -61,6 +61,9 @@ export default async function ReservationsPage({
   const me = await getMe();
   const canComplete = me.permissions.includes('appointment:complete');
   const canTakePayment = me.permissions.includes('appointment:payment');
+  // Findings and prescriptions belong to whoever saw the patient. An
+  // administrator may still close a visit, but is only asked to confirm it.
+  const canRecordClinical = me.permissions.includes('appointment:clinical');
 
   // The same actions as the dashboard queue: a row should not offer different
   // options depending on which screen it is being read from.
@@ -226,8 +229,8 @@ export default async function ReservationsPage({
                               labels={labels}
                               canComplete={canComplete}
                               stock={stock}
-                              canRecordStock={me.permissions.includes('inventory:record')}
-                              completeLabels={completeLabels}
+                              canRecordStock={canRecordClinical && me.permissions.includes('inventory:record')}
+                              completeLabels={canRecordClinical ? completeLabels : undefined}
                               confirmLabels={{
                                 title: t.confirmComplete,
                                 hint: t.confirmCompleteHint,

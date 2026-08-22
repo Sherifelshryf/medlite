@@ -121,6 +121,7 @@ describe('Appointments (e2e)', () => {
       await prisma.appointmentStatusHistory.deleteMany({
         where: { appointmentId: { in: created } },
       });
+      await prisma.paymentAlert.deleteMany({ where: { appointmentId: { in: created } } });
       await prisma.appointment.deleteMany({ where: { id: { in: created } } });
     }
     await app?.close();
@@ -548,6 +549,115 @@ describe('Appointments (e2e)', () => {
       await api().get('/v1/appointments').expect(401);
       await api().get('/v1/appointments/summary').expect(401);
     });
+
+    /**
+     * Who may do what to a visit. Reception moves the queue and takes money,
+     * a clinician closes the visit and writes it up, and an administrator may
+     * close one without writing anything against it.
+     */
+    it('splits closing a visit from writing it up', async () => {
+      const roles = await prisma.role.findMany({
+        where: { providerId: providerAId },
+        include: { permissions: { include: { permission: true } } },
+      });
+      const granted = (key: string) =>
+        roles.find((role) => role.key === key)!.permissions.map((p) => p.permission.key);
+
+      const secretary = granted('secretary');
+      expect(secretary).toContain('appointment:checkin');
+      expect(secretary).toContain('appointment:payment');
+      expect(secretary).not.toContain('appointment:complete');
+      expect(secretary).not.toContain('appointment:clinical');
+
+      const doctor = granted('doctor');
+      expect(doctor).toContain('appointment:complete');
+      expect(doctor).toContain('appointment:clinical');
+
+      // An administrator can unblock the queue but the clinical record is
+      // not theirs to write.
+      const admin = granted('provider_admin');
+      expect(admin).toContain('appointment:complete');
+      expect(admin).not.toContain('appointment:clinical');
+    });
+
+    it('refuses to let reception close a visit', async () => {
+      const res = await book(receptionToken, baseBooking(slots[26].start)).expect(201);
+      const id = track(res.body.id);
+
+      for (const status of ['WAITING', 'IN_CLINIC']) {
+        await api()
+          .post(`/v1/appointments/${id}/status`)
+          .set('Authorization', `Bearer ${receptionToken}`)
+          .send({ status })
+          .expect(201);
+      }
+
+      await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ status: 'DONE' })
+        .expect(403);
+    });
+
+    /**
+     * A doctor stopped by an unpaid visit cannot fix it themselves, so the
+     * block has to reach the front desk instead of dying as an error on the
+     * doctor's screen.
+     */
+    it('tells the front desk when an unpaid visit blocks a doctor', async () => {
+      const res = await book(tokenA, baseBooking(slots[28].start)).expect(201);
+      const id = track(res.body.id);
+
+      await prisma.appointment.update({ where: { id }, data: { fee: 300, isPaid: false } });
+      for (const status of ['WAITING', 'IN_CLINIC']) {
+        await api()
+          .post(`/v1/appointments/${id}/status`)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({ status })
+          .expect(201);
+      }
+
+      await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ status: 'DONE' })
+        .expect(409);
+
+      const notices = await api()
+        .get('/v1/notifications')
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .expect(200);
+      const alert = notices.body.items.find(
+        (notice: { kind: string; actionId?: string }) =>
+          notice.kind === 'PAYMENT_DUE' && notice.actionId === id,
+      );
+      expect(alert).toBeDefined();
+      // Urgent notices interrupt rather than waiting in the bell.
+      expect(alert.urgent).toBe(true);
+
+      // Retrying the block must not stack alerts up on the same visit.
+      await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ status: 'DONE' })
+        .expect(409);
+      expect(await prisma.paymentAlert.count({ where: { appointmentId: id, clearedAt: null } })).toBe(1);
+
+      // Taking the money is what answers it.
+      await api()
+        .post(`/v1/appointments/${id}/paid`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ method: 'CASH' })
+        .expect(201);
+
+      expect(await prisma.paymentAlert.count({ where: { appointmentId: id, clearedAt: null } })).toBe(0);
+
+      await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ status: 'DONE' })
+        .expect(201);
+    });
   });
 });
 
@@ -647,6 +757,7 @@ describe('Vaccination pricing and stock (e2e)', () => {
     if (created.length) {
       await prisma.inventoryUsage.deleteMany({ where: { appointmentId: { in: created } } });
       await prisma.appointmentStatusHistory.deleteMany({ where: { appointmentId: { in: created } } });
+      await prisma.paymentAlert.deleteMany({ where: { appointmentId: { in: created } } });
       await prisma.appointment.deleteMany({ where: { id: { in: created } } });
     }
     for (const item of stockBefore) {

@@ -167,6 +167,10 @@ export class AppointmentsService {
           fee,
           discountAmount,
           patientPackageId,
+          // A package session was paid for when the package was sold, so the
+          // visit costs nothing and is settled the moment it is booked.
+          isPaid: patientPackageId !== null,
+          paidAt: patientPackageId !== null ? new Date() : null,
           status: AppointmentStatus.SCHEDULED,
           priority: dto.priority ?? undefined,
           deliveryMode: dto.deliveryMode ?? undefined,
@@ -339,6 +343,9 @@ export class AppointmentsService {
       // leaves the queue, and an unpaid one would simply be lost.
       const owed = Number(existing.fee ?? 0);
       if (!existing.isPaid && owed > 0 && !existing.patientPackageId) {
+        // The clinician cannot fix this themselves, so tell the front desk
+        // rather than leaving the block on the doctor's screen alone.
+        await this.raisePaymentAlert(user, id, owed);
         throw new ConflictException(
           'This visit has not been paid for. Take payment before completing it.',
         );
@@ -668,7 +675,9 @@ export class AppointmentsService {
     }
 
     const computed = Math.max(gross - discountAmount, 0);
-    const fee = dto.fee ?? (gross > 0 ? computed : null);
+    // A package visit is free whatever the caller says it costs: the session
+    // was paid for when the package was sold.
+    const fee = patientPackageId ? null : (dto.fee ?? (gross > 0 ? computed : null));
 
     return {
       visitType,
@@ -823,6 +832,26 @@ export class AppointmentsService {
     return service.id;
   }
 
+  /**
+   * Tells the front desk that a visit is finished but unpaid. One open alert
+   * per appointment: a doctor retrying the button should not stack them up.
+   */
+  private async raisePaymentAlert(user: AuthUser, appointmentId: string, amount: number) {
+    const open = await this.prisma.paymentAlert.count({
+      where: { appointmentId, clearedAt: null },
+    });
+    if (open > 0) return;
+
+    await this.prisma.paymentAlert.create({
+      data: {
+        providerId: user.providerId,
+        appointmentId,
+        raisedById: user.userId,
+        amount,
+      },
+    });
+  }
+
   /** Marks a visit paid, recording how, or reverses it. */
   async setPaid(user: AuthUser, id: string, paid: boolean, method?: PaymentMethod) {
     await this.findOne(user, id);
@@ -836,6 +865,14 @@ export class AppointmentsService {
         paidById: paid ? user.userId : null,
       },
     });
+
+    // Taking the money is what answers the alert.
+    if (paid) {
+      await this.prisma.paymentAlert.updateMany({
+        where: { appointmentId: id, providerId: user.providerId, clearedAt: null },
+        data: { clearedAt: new Date() },
+      });
+    }
 
     await this.audit.record({
       providerId: user.providerId,

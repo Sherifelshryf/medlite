@@ -8,6 +8,7 @@ import type { IconName } from '@/components/icons';
 import type { AuthUser, DaySummary, Notice } from '@/lib/types';
 import { signOutAction } from '../actions';
 import { NavLink } from './nav-link';
+import { PaymentAlerts } from './payment-alerts';
 import { TopBar } from './top-bar';
 
 /**
@@ -78,6 +79,26 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
 
   return (
     <div className="min-h-screen">
+      {/* Only whoever takes the money can answer a blocked visit. */}
+      {allowed.has('appointment:payment') && (
+        <PaymentAlerts
+          initial={notices.filter((notice) => notice.urgent)}
+          labels={{
+            title: t.paymentBlockedTitle,
+            hint: t.paymentBlockedHint,
+            takePayment: t.takePayment,
+            later: t.dismissForNow,
+          }}
+          paymentLabels={{
+            howWasItPaid: t.howWasItPaid,
+            cash: t.payInCash,
+            card: t.payByCard,
+            cardGoesToBank: t.cardGoesToBank,
+            cancel: t.cancel2,
+          }}
+        />
+      )}
+
       <TopBar
         reference={reference}
         me={me}

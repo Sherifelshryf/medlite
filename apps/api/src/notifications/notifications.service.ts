@@ -5,7 +5,7 @@ import { AppointmentStatus } from '../generated/prisma/enums';
 import { providerDayRange, toProviderDateKey } from '../appointments/provider-time';
 import { stockState } from '../inventory/inventory.service';
 
-export type NoticeKind = 'UPCOMING' | 'NEW_PATIENT' | 'INSURANCE' | 'STOCK';
+export type NoticeKind = 'UPCOMING' | 'NEW_PATIENT' | 'INSURANCE' | 'STOCK' | 'PAYMENT_DUE';
 
 export interface Notice {
   id: string;
@@ -15,6 +15,10 @@ export interface Notice {
   href: string;
   severity: 'info' | 'warn' | 'danger';
   at: string | null;
+  /// Worth interrupting for: shown as a dialog, not just a line in the bell.
+  urgent?: boolean;
+  /// The record the notice is about, when it can be acted on in place.
+  actionId?: string;
 }
 
 /** Insurance inside this window is close enough to act on. */
@@ -34,7 +38,7 @@ export class NotificationsService {
   async forUser(user: AuthUser): Promise<{ items: Notice[]; count: number }> {
     const provider = await this.prisma.provider.findUniqueOrThrow({
       where: { id: user.providerId },
-      select: { timezone: true },
+      select: { timezone: true, currency: true },
     });
     const timeZone = provider.timezone;
 
@@ -48,6 +52,13 @@ export class NotificationsService {
     const canSeeInsurance = user.permissions.includes('patient:update');
     const canSeeStock = user.permissions.includes('inventory:view');
     const managesStock = user.permissions.includes('inventory:manage');
+    const takesPayment = user.permissions.includes('appointment:payment');
+
+    // A doctor stopped at an unpaid visit needs whoever handles money to know
+    // now, so this goes first and interrupts.
+    if (takesPayment) {
+      items.push(...(await this.paymentNotices(user, provider.currency)));
+    }
 
     if (isClinician) {
       items.push(...(await this.clinicianNotices(user, doctor!.id, timeZone)));
@@ -63,6 +74,39 @@ export class NotificationsService {
     }
 
     return { items, count: items.length };
+  }
+
+  /** Visits a clinician could not close because the money is still owed. */
+  private async paymentNotices(user: AuthUser, currency: string): Promise<Notice[]> {
+    const alerts = await this.prisma.paymentAlert.findMany({
+      where: { providerId: user.providerId, clearedAt: null },
+      orderBy: { raisedAt: 'desc' },
+      take: 10,
+      include: {
+        appointment: {
+          select: {
+            id: true,
+            isPaid: true,
+            patient: { select: { fullName: true } },
+            doctor: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    return alerts
+      .filter((alert) => !alert.appointment.isPaid)
+      .map<Notice>((alert) => ({
+        id: `payment-${alert.id}`,
+        kind: 'PAYMENT_DUE',
+        title: alert.appointment.patient.fullName,
+        detail: `${Number(alert.amount).toLocaleString()} ${currency} · ${alert.appointment.doctor.fullName}`,
+        href: `/reservations?q=${encodeURIComponent(alert.appointment.patient.fullName)}`,
+        severity: 'danger',
+        at: alert.raisedAt.toISOString(),
+        urgent: true,
+        actionId: alert.appointment.id,
+      }));
   }
 
   private async clinicianNotices(user: AuthUser, doctorId: string, timeZone: string) {

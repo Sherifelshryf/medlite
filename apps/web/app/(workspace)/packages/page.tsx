@@ -210,6 +210,12 @@ export default async function PackagesPage({
                       <Icon name="clock" className="h-3.5 w-3.5" />
                       {invoice.sessionsRemaining} {t.sessionsLeftOf} {invoice.sessionsTotal}
                     </span>
+                    {invoice.sessionsUsed > 0 && (
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-[color:var(--color-violet-soft)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--color-violet)]">
+                        <Icon name="check" className="h-3 w-3" />
+                        {invoice.sessionsUsed} {t.sessionsUsedLabel}
+                      </span>
+                    )}
                     {invoice.isExpired && (
                       <span className="rounded bg-[color:var(--color-danger-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--color-danger)]">
                         {t.expired}
@@ -230,6 +236,31 @@ export default async function PackagesPage({
                       />
                     )}
                   </div>
+
+                  {/* Every session that has been spent, and on what. Without
+                      this a patient asking where their sessions went could
+                      only be answered from the appointment list. */}
+                  {invoice.sessionsUsed > 0 && (
+                    <details className="mt-2 rounded-lg border border-line bg-subtle px-3 py-2">
+                      <summary className="cursor-pointer text-xs font-semibold text-muted">
+                        {t.sessionsUsedTitle} · {invoice.sessionsUsed}
+                      </summary>
+                      <ul className="mt-2 space-y-1.5">
+                        {invoice.usages.map((usage) => (
+                          <li key={usage.id} className="flex flex-wrap justify-between gap-2 text-xs">
+                            <span className="font-medium">
+                              {usage.appointment
+                                ? `${usage.appointment.doctor.fullName} · ${usage.appointment.clinic.name}`
+                                : t.sessionsUsedTitle}
+                            </span>
+                            <span className="text-muted tabular-nums">
+                              {formatDateTime(usage.usedAt, timeZone, locale)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>
