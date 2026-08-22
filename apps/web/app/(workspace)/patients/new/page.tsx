@@ -30,6 +30,7 @@ export default async function RegisterPatientPage() {
           male: t.male,
           other: t.other,
           selectOne: t.selectOne,
+          insuranceDiscount: t.insuranceDiscount,
           submit: t.completeIntake,
         }}
       />

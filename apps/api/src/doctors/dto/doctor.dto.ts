@@ -57,9 +57,6 @@ export class CreateDoctorDto {
   @IsOptional() @IsString() @MaxLength(60)
   licenceNumber?: string;
 
-  @IsOptional() @IsString() @MaxLength(60)
-  room?: string;
-
   @IsOptional() @IsString() @MaxLength(2000)
   medicationNotes?: string;
 

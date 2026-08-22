@@ -7,6 +7,7 @@ import {
   AvailabilityQueryDto,
   CancelAppointmentDto,
   ClinicalNoteDto,
+  RecordPaymentDto,
   CompleteVisitDto,
   ChangeStatusDto,
   CreateAppointmentDto,
@@ -105,8 +106,12 @@ export class AppointmentsController {
 
   @Post(':id/paid')
   @RequirePermissions('appointment:payment')
-  markPaid(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.appointments.setPaid(user, id, true);
+  markPaid(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RecordPaymentDto,
+  ) {
+    return this.appointments.setPaid(user, id, true, dto.method);
   }
 
   @Post(':id/unpaid')

@@ -62,6 +62,7 @@ export interface PackageAssignment {
   sessionsUsed: number;
   sessionsRemaining: number;
   isPaid: boolean;
+  paymentMethod: 'CASH' | 'CARD' | null;
   paidAt: string | null;
   isActive: boolean;
   isExpired: boolean;
@@ -86,6 +87,7 @@ export interface Appointment {
   priority: TriagePriority;
   deliveryMode: DeliveryMode;
   isPaid: boolean;
+  paymentMethod: 'CASH' | 'CARD' | null;
   discountAmount: string | null;
   patientPackage: {
     id: string;
@@ -121,8 +123,6 @@ export interface DaySummary {
   cancelled: number;
   noShow: number;
   scheduled: number;
-  freeRooms: number;
-  totalRooms: number;
   remaining: number;
   revenue: number;
   patientsTotal: number;
@@ -146,7 +146,6 @@ export interface Reference {
     clinicId: string | null;
     employmentType: 'FULL_TIME' | 'PART_TIME';
     consultationFee: string | null;
-    room: string | null;
   }[];
   visitTypes: {
     id: string;
@@ -193,7 +192,6 @@ export interface DoctorRow {
   medicationNotes: string | null;
   consultationFee: string | null;
   licenceNumber: string | null;
-  room: string | null;
   clinic: { id: string; name: string; branchId: string } | null;
   status: DoctorStatus;
   todaysBookings: number;
@@ -311,5 +309,8 @@ export interface DailyCash {
   sessionsRedeemed: number;
   outstanding: { amount: number; count: number };
   discountsGiven: number;
+  collectedTotal: number;
+  byCash: number;
+  byCard: number;
   expectedInRegister: number;
 }

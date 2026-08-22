@@ -73,7 +73,6 @@ export default async function DoctorsPage({
     fullTime: t.fullTime,
     partTime: t.partTime,
     consultationFee: t.consultationFee,
-    room: t.room,
     signIn: t.signIn2,
     tempPassword: t.tempPassword,
     loginHint: t.loginHint,
@@ -171,13 +170,34 @@ export default async function DoctorsPage({
                   </span>
                 </div>
 
-                <Link prefetch={false}
-                  href={`/reservations/new?doctorId=${doctor.id}`}
-                  className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg border border-line py-2.5 text-sm font-semibold transition hover:bg-subtle"
-                >
-                  <Icon name="plus" className="h-3.5 w-3.5" />
-                  {t.bookWith}
-                </Link>
+                <div className="mt-4 grid gap-2">
+                  <Link
+                    prefetch={false}
+                    href={`/reservations/new?doctorId=${doctor.id}`}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line py-2.5 text-sm font-semibold transition hover:bg-subtle"
+                  >
+                    <Icon name="plus" className="h-3.5 w-3.5" />
+                    {t.bookWith}
+                  </Link>
+
+                  {canManage && (
+                    <DoctorDialog
+                      mode="edit"
+                      doctor={doctor}
+                      clinics={clinicOptions}
+                      currency={reference.provider.currency}
+                      labels={dialogLabels}
+                    />
+                  )}
+
+                  {canRemove && (
+                    <RemoveDoctorButton
+                      id={doctor.id}
+                      label={t.removeDoctor}
+                      confirm={t.removeDoctorConfirm}
+                    />
+                  )}
+                </div>
               </Card>
             );
           })}

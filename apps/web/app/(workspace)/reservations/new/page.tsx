@@ -90,6 +90,7 @@ export default async function NewAppointmentPage() {
               other: t.other,
               selectOne: t.selectOne,
               noInsurance: t.noInsurance,
+              insuranceDiscount: t.insuranceDiscount,
               submit: t.addPatient,
             },
           }}

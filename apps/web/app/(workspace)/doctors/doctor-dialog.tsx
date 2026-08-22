@@ -18,7 +18,6 @@ export interface DoctorDialogLabels {
   fullTime: string;
   partTime: string;
   consultationFee: string;
-  room: string;
   signIn: string;
   tempPassword: string;
   loginHint: string;
@@ -108,7 +107,6 @@ export function DoctorDialog({
                   type="number"
                   defaultValue={doctor?.consultationFee ? String(Number(doctor.consultationFee)) : ''}
                 />
-                <Field label={labels.room} name="room" defaultValue={doctor?.room ?? ''} />
               </div>
 
               {mode === 'create' && (

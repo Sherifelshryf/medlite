@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import clsx from 'clsx';
 import { Icon, type IconName } from '@/components/icons';
 import { CompleteVisitDialog, type CompleteLabels, type StockLine } from '@/components/complete-visit';
+import { PaymentDialog, type PaymentLabels } from '@/components/payment-dialog';
 import { advanceAppointmentAction, setAppointmentPaidAction } from '../actions';
 import type { AppointmentStatus } from '@/lib/types';
 
@@ -48,6 +49,7 @@ export function QueueAction({
   stock = [],
   canRecordStock = false,
   completeLabels,
+  confirmLabels,
   className,
 }: {
   id: string;
@@ -58,10 +60,13 @@ export function QueueAction({
   stock?: StockLine[];
   canRecordStock?: boolean;
   completeLabels?: CompleteLabels;
+  confirmLabels?: ConfirmLabels;
   className?: string;
 }) {
   const [pending, start] = useTransition();
   const [closing, setClosing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const step = NEXT_STEP[status];
   if (!step) return null;
   // Reception moves the queue along but cannot close a visit.
@@ -72,8 +77,10 @@ export function QueueAction({
       type="button"
       disabled={pending}
       onClick={() =>
-        step.clinical && completeLabels
-          ? setClosing(true)
+        step.clinical
+          ? completeLabels
+            ? setClosing(true)
+            : setConfirming(true)
           : start(() => void advanceAppointmentAction(id, step.to))
       }
       className={clsx(
@@ -87,12 +94,31 @@ export function QueueAction({
     </button>
   );
 
-  if (!step.clinical || !completeLabels) return button;
+  if (!step.clinical) return button;
 
   return (
     <>
       {button}
-      {closing && (
+
+      {/* A plain confirmation for anyone completing without the clinical
+          step, so a misclick does not close a visit. */}
+      {confirming && confirmLabels && (
+        <ConfirmDialog
+          labels={confirmLabels}
+          error={error}
+          pending={pending}
+          onClose={() => setConfirming(false)}
+          onConfirm={() =>
+            start(async () => {
+              const result = await advanceAppointmentAction(id, step.to);
+              if (result?.error) setError(result.error);
+              else setConfirming(false);
+            })
+          }
+        />
+      )}
+
+      {closing && completeLabels && (
         <CompleteVisitDialog
           appointmentId={id}
           patientName={patientName}
@@ -110,25 +136,33 @@ export function QueueAction({
 export function PaidToggle({
   id,
   paid,
+  method,
   labels,
+  paymentLabels,
 }: {
   id: string;
   paid: boolean;
-  labels: { paid: string; unpaid: string };
+  method?: 'CASH' | 'CARD' | null;
+  labels: { paid: string; unpaid: string; cash: string; card: string };
+  paymentLabels: PaymentLabels;
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
-  return (
+  const toggle = (
     <button
       type="button"
       disabled={pending}
       title={error ?? undefined}
       onClick={() =>
-        start(async () => {
-          const result = await setAppointmentPaidAction(id, !paid);
-          setError(result.error ?? null);
-        })
+        // Marking paid asks how; reversing it needs no question.
+        paid
+          ? start(async () => {
+              const result = await setAppointmentPaidAction(id, false);
+              setError(result.error ?? null);
+            })
+          : setAsking(true)
       }
       className={clsx(
         'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-bold whitespace-nowrap transition disabled:opacity-50',
@@ -145,7 +179,73 @@ export function PaidToggle({
       >
         {paid && <Icon name="check" className="h-2.5 w-2.5 text-white" />}
       </span>
-      {paid ? labels.paid : labels.unpaid}
+      {paid ? `${labels.paid}${method === 'CARD' ? ` · ${labels.card}` : method === 'CASH' ? ` · ${labels.cash}` : ''}` : labels.unpaid}
     </button>
+  );
+
+  return (
+    <>
+      {toggle}
+      {asking && (
+        <PaymentDialog
+          labels={paymentLabels}
+          onClose={() => setAsking(false)}
+          onChoose={(chosen) => setAppointmentPaidAction(id, true, chosen)}
+        />
+      )}
+    </>
+  );
+}
+
+export interface ConfirmLabels {
+  title: string;
+  hint: string;
+  confirm: string;
+  cancel: string;
+}
+
+function ConfirmDialog({
+  labels,
+  error,
+  pending,
+  onConfirm,
+  onClose,
+}: {
+  labels: ConfirmLabels;
+  error: string | null;
+  pending: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4" onClick={onClose}>
+      <div
+        className="w-full max-w-sm rounded-xl bg-surface p-5 shadow-xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 className="font-semibold">{labels.title}</h2>
+        <p className="mt-1 text-sm text-muted">{labels.hint}</p>
+
+        {error && (
+          <p role="alert" className="mt-3 rounded-lg bg-[color:var(--color-danger-soft)] px-3 py-2 text-sm text-[color:var(--color-danger)]">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm font-semibold text-muted">
+            {labels.cancel}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onConfirm}
+            className="rounded-lg bg-[color:var(--color-brand)] px-5 py-2 text-sm font-bold text-white disabled:opacity-60"
+          >
+            {pending ? '…' : labels.confirm}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }

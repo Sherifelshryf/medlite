@@ -18,6 +18,7 @@ export interface IntakeLabels {
   insuranceExpiry: string;
   insuranceCard: string;
   insuranceHint: string;
+  insuranceDiscount: string;
   female: string;
   male: string;
   other: string;
@@ -103,7 +104,15 @@ export function PatientIntakeFields({ labels }: { labels: IntakeLabels }) {
         {insured && (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Labelled label={labels.insuranceExpiry} required>
-              <input name="insuranceExpiry" type="date" required className={field} />
+              {/* Cover that has already lapsed is not current, and the API
+                  refuses it, so the picker will not offer a past date. */}
+              <input
+                name="insuranceExpiry"
+                type="date"
+                min={new Date().toISOString().slice(0, 10)}
+                required
+                className={field}
+              />
             </Labelled>
             <Labelled label={labels.insuranceCard} required>
               <input
@@ -112,6 +121,17 @@ export function PatientIntakeFields({ labels }: { labels: IntakeLabels }) {
                 required
                 accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
                 className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm file:me-3 file:rounded-md file:border-0 file:bg-[color:var(--color-brand-soft)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[color:var(--color-brand)]"
+              />
+            </Labelled>
+            <Labelled label={`${labels.insuranceDiscount} (%)`}>
+              <input
+                name="insuranceDiscount"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                placeholder="0"
+                className={field}
               />
             </Labelled>
             <p className="text-xs text-muted sm:col-span-2">{labels.insuranceHint}</p>

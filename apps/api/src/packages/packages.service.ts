@@ -208,6 +208,7 @@ export class PackagesService {
         amount,
         sessionsTotal: pkg.sessionCount,
         isPaid: dto.markPaid ?? false,
+        paymentMethod: dto.markPaid ? (dto.paymentMethod ?? 'CASH') : null,
         paidAt: dto.markPaid ? new Date() : null,
         startsAt,
         expiresAt,
@@ -248,12 +249,16 @@ export class PackagesService {
     return this.withRemaining(row);
   }
 
-  async setPaid(user: AuthUser, id: string, paid: boolean) {
+  async setPaid(user: AuthUser, id: string, paid: boolean, method?: 'CASH' | 'CARD') {
     await this.assignment(user, id);
 
     await this.prisma.patientPackage.updateMany({
       where: { id, providerId: user.providerId },
-      data: { isPaid: paid, paidAt: paid ? new Date() : null },
+      data: {
+        isPaid: paid,
+        paymentMethod: paid ? (method ?? 'CASH') : null,
+        paidAt: paid ? new Date() : null,
+      },
     });
 
     await this.audit.record({

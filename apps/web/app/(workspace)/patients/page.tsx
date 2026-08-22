@@ -221,6 +221,8 @@ export default async function PatientsPage({
                   save: t.save,
                   cancel: t.cancel2,
                   selectOne: t.selectOne,
+                  replaceCard: t.replaceCard,
+                  replaceCardHint: t.replaceCardHint,
                 },
               }}
             />
@@ -317,6 +319,8 @@ function InsurancePanel({
       save: string;
       cancel: string;
       selectOne: string;
+      replaceCard: string;
+      replaceCardHint: string;
     };
   };
 }) {

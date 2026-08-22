@@ -117,6 +117,8 @@ export async function registerPatientAction(
   if (insurer) {
     body.insuranceProvider = insurer;
     body.insuranceExpiry = new Date(insuranceExpiry!).toISOString();
+    const discount = value('insuranceDiscount');
+    if (discount) body.insuranceDiscount = Number(discount);
   }
 
   // Age is derived from the date of birth rather than typed, so it cannot
@@ -192,9 +194,16 @@ export async function removePatientAction(id: string): Promise<{ error?: string 
 }
 
 /** Marks a visit paid, or reverses it. */
-export async function setAppointmentPaidAction(id: string, paid: boolean): Promise<{ error?: string }> {
+export async function setAppointmentPaidAction(
+  id: string,
+  paid: boolean,
+  method: 'CASH' | 'CARD' = 'CASH',
+): Promise<{ error?: string }> {
   try {
-    await api(`/appointments/${id}/${paid ? 'paid' : 'unpaid'}`, { method: 'POST' });
+    await api(`/appointments/${id}/${paid ? 'paid' : 'unpaid'}`, {
+      method: 'POST',
+      body: JSON.stringify(paid ? { method } : {}),
+    });
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : 'Could not update payment.' };
   }
@@ -217,6 +226,9 @@ export async function saveInsuranceAction(
   if (!provider) return { error: 'Choose an insurer, or use Remove insurance.' };
   if (!expiry) return { error: 'Add the expiry date.' };
 
+  const card = form.get('insuranceCard');
+  const hasCard = card instanceof File && card.size > 0;
+
   try {
     await api(`/patients/${patientId}`, {
       method: 'PATCH',
@@ -228,6 +240,25 @@ export async function saveInsuranceAction(
     });
   } catch (error) {
     return { error: error instanceof ApiError ? error.message : 'Could not save the insurance.' };
+  }
+
+  if (hasCard) {
+    // The new card replaces what was on file rather than piling up beside it.
+    try {
+      const existing = await api<{ id: string; kind: string }[]>(
+        `/patients/${patientId}/documents`,
+      );
+      for (const doc of existing.filter((d) => d.kind === 'INSURANCE_CARD')) {
+        await api(`/patients/${patientId}/documents/${doc.id}`, { method: 'DELETE' });
+      }
+
+      const upload = new FormData();
+      upload.append('file', card as File);
+      await apiUpload(`/patients/${patientId}/documents?kind=INSURANCE_CARD`, upload);
+    } catch (error) {
+      const detail = error instanceof ApiError ? error.message : 'the upload failed';
+      return { error: `Insurance updated, but the card was not replaced: ${detail}` };
+    }
   }
 
   revalidatePath('/patients');

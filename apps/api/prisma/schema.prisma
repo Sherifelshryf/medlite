@@ -248,7 +248,6 @@ model Doctor {
   medicationNotes String?
   consultationFee Decimal?       @db.Decimal(10, 2)
   licenceNumber   String?
-  room            String?
   isActive        Boolean        @default(true)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
@@ -438,6 +437,13 @@ enum DeliveryMode {
   HOME_VISIT
 }
 
+/// How money was taken. Card payments settle to the bank, so they must not be
+/// counted when the register is reconciled at close.
+enum PaymentMethod {
+  CASH
+  CARD
+}
+
 enum AppointmentStatus {
   SCHEDULED
   WAITING
@@ -472,6 +478,7 @@ model Appointment {
   /// be explained later even if the policy changes.
   discountAmount     Decimal?          @db.Decimal(10, 2)
   isPaid             Boolean           @default(false)
+  paymentMethod      PaymentMethod?
   paidAt             DateTime?
   paidById           String?           @db.Uuid
   customFields       Json              @default("{}")
@@ -565,22 +572,23 @@ model PackageItem {
 }
 
 model PatientPackage {
-  id            String    @id @default(uuid()) @db.Uuid
-  providerId    String    @db.Uuid
-  patientId     String    @db.Uuid
-  packageId     String    @db.Uuid
+  id            String         @id @default(uuid()) @db.Uuid
+  providerId    String         @db.Uuid
+  patientId     String         @db.Uuid
+  packageId     String         @db.Uuid
   /// Human-facing invoice reference shown to staff (INV-000123).
   invoiceCode   String
   /// Price at the time of sale, so a later price change cannot rewrite history.
-  amount        Decimal   @db.Decimal(10, 2)
-  sessionsTotal Int       @default(1)
-  isPaid        Boolean   @default(false)
+  amount        Decimal        @db.Decimal(10, 2)
+  sessionsTotal Int            @default(1)
+  isPaid        Boolean        @default(false)
+  paymentMethod PaymentMethod?
   paidAt        DateTime?
-  startsAt      DateTime  @db.Date
-  expiresAt     DateTime? @db.Date
-  isActive      Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  startsAt      DateTime       @db.Date
+  expiresAt     DateTime?      @db.Date
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   provider     Provider       @relation(fields: [providerId], references: [id], onDelete: Cascade)
   patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)

@@ -75,6 +75,21 @@ export default async function DashboardPage({
     ? await api<DailyCash>('/reports/daily').catch(() => null)
     : null;
 
+  const paymentLabels = {
+    howWasItPaid: t.howWasItPaid,
+    cash: t.payInCash,
+    card: t.payByCard,
+    cardGoesToBank: t.cardGoesToBank,
+    cancel: t.cancel2,
+  };
+
+  const confirmLabels = {
+    title: t.confirmComplete,
+    hint: t.confirmCompleteHint,
+    confirm: t.yesComplete,
+    cancel: t.cancel2,
+  };
+
   const completeLabels = {
     completeVisit: t.completeVisit,
     clinicalNotes: t.clinicalNotes,
@@ -260,7 +275,9 @@ export default async function DashboardPage({
                       <PaidToggle
                         id={appointment.id}
                         paid={appointment.isPaid}
-                        labels={{ paid: t.paid, unpaid: t.unpaid }}
+                        method={appointment.paymentMethod}
+                        labels={{ paid: t.paid, unpaid: t.unpaid, cash: t.byCash, card: t.byCard }}
+                        paymentLabels={paymentLabels}
                       />
                     )}
                     <StatusPill status={appointment.status} locale={locale} />
@@ -273,6 +290,7 @@ export default async function DashboardPage({
                       stock={stock}
                       canRecordStock={me.permissions.includes('inventory:record')}
                       completeLabels={completeLabels}
+                      confirmLabels={confirmLabels}
                     />
                   </li>
                 ))}
@@ -289,11 +307,6 @@ export default async function DashboardPage({
             <MiniStat
               label={t.avgWaitTime}
               value={summary.averageWaitMin === null ? t.noData : `${summary.averageWaitMin} ${t.minutes}`}
-            />
-            <MiniStat
-              label={t.roomsInUse}
-              value={`${summary.totalRooms - summary.freeRooms}/${summary.totalRooms}`}
-              note={`${summary.freeRooms} ${t.freeRooms.toLowerCase()}`}
             />
             <MiniStat label={t.completionRate} value={`${progress}%`} note={`${summary.remaining} ${t.remaining.toLowerCase()}`} />
           </section>
@@ -356,6 +369,9 @@ export default async function DashboardPage({
               expectedInRegister: t.expectedInRegister,
               reconcileHint: t.reconcileHint,
               noRevenue: t.noRevenue,
+              collectedTotal: t.collectedTotal,
+              byCash: t.byCash,
+              byCard: t.byCard,
             }}
           />
         )}

@@ -34,7 +34,6 @@ export async function saveDoctorAction(_prev: Result | null, form: FormData): Pr
     'email',
     'employmentType',
     'licenceNumber',
-    'room',
   ] as const) {
     const value = text(form, key);
     if (value) body[key] = value;

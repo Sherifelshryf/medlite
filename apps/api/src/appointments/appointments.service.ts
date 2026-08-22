@@ -8,7 +8,7 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
-import { AppointmentStatus, InventoryMovement } from '../generated/prisma/enums';
+import { AppointmentStatus, InventoryMovement, PaymentMethod } from '../generated/prisma/enums';
 import { AvailabilityService, BLOCKING_STATUSES } from './availability.service';
 import { REINSTATING_STATUSES, canTransition } from './appointment-status';
 import { providerDayRange, toProviderDateKey, toProviderLocal } from './provider-time';
@@ -193,21 +193,6 @@ export class AppointmentsService {
         },
       });
 
-      // A package session is spent in the same transaction as the booking, so
-      // the entitlement and the appointment cannot disagree.
-      if (patientPackageId) {
-        await tx.packageUsage.create({
-          data: {
-            providerId: user.providerId,
-            patientPackageId,
-            serviceId: await this.anyServiceId(user.providerId),
-            appointmentId: created.id,
-            quantity: 1,
-            recordedById: user.userId,
-          },
-        });
-      }
-
       // Stock moves in the same transaction as the booking: a vaccine that is
       // charged for must also leave the shelf, or neither should happen.
       for (const line of vaccineLines) {
@@ -346,11 +331,18 @@ export class AppointmentsService {
 
     // Only a clinician closes a visit. Reception moves patients through the
     // queue but cannot record that a consultation happened.
-    if (
-      dto.status === AppointmentStatus.DONE &&
-      !user.permissions.includes('appointment:complete')
-    ) {
-      throw new ForbiddenException('Only a doctor can complete a visit.');
+    if (dto.status === AppointmentStatus.DONE) {
+      if (!user.permissions.includes('appointment:complete')) {
+        throw new ForbiddenException('Only a doctor can complete a visit.');
+      }
+      // A visit that still owes money cannot be closed: once it is done it
+      // leaves the queue, and an unpaid one would simply be lost.
+      const owed = Number(existing.fee ?? 0);
+      if (!existing.isPaid && owed > 0 && !existing.patientPackageId) {
+        throw new ConflictException(
+          'This visit has not been paid for. Take payment before completing it.',
+        );
+      }
     }
 
     if (existing.status === dto.status) return existing;
@@ -450,7 +442,26 @@ export class AppointmentsService {
       await this.inventory.recordConsumables(user, id, dto.items);
     }
 
-    return this.changeStatus(user, id, { status: AppointmentStatus.DONE });
+    const done = await this.changeStatus(user, id, { status: AppointmentStatus.DONE });
+
+    // The session is spent now the visit has happened, and only once.
+    if (existing.patientPackageId) {
+      const already = await this.prisma.packageUsage.count({ where: { appointmentId: id } });
+      if (already === 0) {
+        await this.prisma.packageUsage.create({
+          data: {
+            providerId: user.providerId,
+            patientPackageId: existing.patientPackageId,
+            serviceId: await this.anyServiceId(user.providerId),
+            appointmentId: id,
+            quantity: 1,
+            recordedById: user.userId,
+          },
+        });
+      }
+    }
+
+    return done;
   }
 
   cancel(user: AuthUser, id: string, dto: CancelAppointmentDto) {
@@ -474,18 +485,9 @@ export class AppointmentsService {
       ...(branchId && { branchId }),
     };
 
-    const [grouped, byDoctor, clinicCount, occupiedClinics, revenue, dayAppointments] =
-      await Promise.all([
+    const [grouped, byDoctor, revenue, dayAppointments] = await Promise.all([
         this.prisma.appointment.groupBy({ by: ['status'], where, _count: { _all: true } }),
         this.prisma.appointment.groupBy({ by: ['doctorId'], where, _count: { _all: true } }),
-        this.prisma.clinic.count({
-          where: { providerId: user.providerId, isActive: true, ...(branchId && { branchId }) },
-        }),
-        this.prisma.appointment.findMany({
-          where: { ...where, status: AppointmentStatus.IN_CLINIC },
-          select: { clinicId: true },
-          distinct: ['clinicId'],
-        }),
         // Money actually collected: only visits that happened.
         this.prisma.appointment.aggregate({
           where: { ...where, status: AppointmentStatus.DONE },
@@ -541,10 +543,6 @@ export class AppointmentsService {
       cancelled,
       noShow: countOf(AppointmentStatus.NO_SHOW),
       scheduled: countOf(AppointmentStatus.SCHEDULED),
-      // There is no rooms entity in the source structure, so a free room is a
-      // clinic with nobody currently in it.
-      freeRooms: Math.max(clinicCount - occupiedClinics.length, 0),
-      totalRooms: clinicCount,
       remaining: total - done - cancelled - countOf(AppointmentStatus.NO_SHOW),
       revenue: Number(revenue._sum.fee ?? 0),
       patientsTotal,
@@ -807,13 +805,18 @@ export class AppointmentsService {
     return service.id;
   }
 
-  /** Marks a visit paid or reverses it. */
-  async setPaid(user: AuthUser, id: string, paid: boolean) {
+  /** Marks a visit paid, recording how, or reverses it. */
+  async setPaid(user: AuthUser, id: string, paid: boolean, method?: PaymentMethod) {
     await this.findOne(user, id);
 
     await this.prisma.appointment.updateMany({
       where: { id, providerId: user.providerId },
-      data: { isPaid: paid, paidAt: paid ? new Date() : null, paidById: paid ? user.userId : null },
+      data: {
+        isPaid: paid,
+        paymentMethod: paid ? (method ?? PaymentMethod.CASH) : null,
+        paidAt: paid ? new Date() : null,
+        paidById: paid ? user.userId : null,
+      },
     });
 
     await this.audit.record({
@@ -822,6 +825,7 @@ export class AppointmentsService {
       action: paid ? 'appointment.paid' : 'appointment.payment_reversed',
       entityType: 'appointment',
       entityId: id,
+      metadata: paid ? { method: method ?? PaymentMethod.CASH } : {},
     });
 
     return this.findOne(user, id);

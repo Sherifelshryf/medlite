@@ -12,6 +12,9 @@ export interface CashLabels {
   expectedInRegister: string;
   reconcileHint: string;
   noRevenue: string;
+  collectedTotal: string;
+  byCash: string;
+  byCard: string;
 }
 
 /**
@@ -28,7 +31,7 @@ export function DailyCashCard({
   labels: CashLabels;
 }) {
   const money = (value: number) => `${value.toLocaleString()} ${currency}`;
-  const nothingYet = cash.expectedInRegister === 0 && cash.outstanding.amount === 0;
+  const nothingYet = cash.collectedTotal === 0 && cash.outstanding.amount === 0;
 
   return (
     <Card>
@@ -57,6 +60,11 @@ export function DailyCashCard({
               value={money(cash.packages.collected)}
             />
 
+            <Row label={labels.collectedTotal} value={money(cash.collectedTotal)} />
+            <Row label={labels.byCard} value={money(cash.byCard)} muted />
+
+            {/* Only cash should be in the drawer; card takings settle to the
+                bank, so counting them here would show a phantom shortfall. */}
             <div className="flex items-baseline justify-between border-t border-line pt-3">
               <dt className="font-bold">{labels.expectedInRegister}</dt>
               <dd className="text-2xl font-bold tracking-tight text-[color:var(--color-brand-dark)]">

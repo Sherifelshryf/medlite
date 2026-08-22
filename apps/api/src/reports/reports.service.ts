@@ -188,6 +188,8 @@ export class ReportsService {
     };
 
     const paidWhere = { ...scope, isPaid: true, paidAt: { gte: start, lt: end } };
+    const cashWhere = { ...paidWhere, paymentMethod: 'CASH' as const };
+    const cardWhere = { ...paidWhere, paymentMethod: 'CARD' as const };
 
     const [paidAgg, paidCount, unpaidAgg, unpaidCount, discountAgg] = await Promise.all([
       this.prisma.appointment.aggregate({ where: paidWhere, _sum: { fee: true } }),
@@ -235,11 +237,31 @@ export class ReportsService {
       0,
     );
 
-    const packagesPaid = await this.prisma.patientPackage.aggregate({
-      where: { providerId: user.providerId, isPaid: true, paidAt: { gte: start, lt: end } },
-      _sum: { amount: true },
-      _count: { _all: true },
-    });
+    const [appointmentCash, appointmentCard] = await Promise.all([
+      this.prisma.appointment.aggregate({ where: cashWhere, _sum: { fee: true } }),
+      this.prisma.appointment.aggregate({ where: cardWhere, _sum: { fee: true } }),
+    ]);
+
+    const packageWhere = {
+      providerId: user.providerId,
+      isPaid: true,
+      paidAt: { gte: start, lt: end },
+    };
+    const [packagesPaid, packagesCash, packagesCard] = await Promise.all([
+      this.prisma.patientPackage.aggregate({
+        where: packageWhere,
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      this.prisma.patientPackage.aggregate({
+        where: { ...packageWhere, paymentMethod: 'CASH' as const },
+        _sum: { amount: true },
+      }),
+      this.prisma.patientPackage.aggregate({
+        where: { ...packageWhere, paymentMethod: 'CARD' as const },
+        _sum: { amount: true },
+      }),
+    ]);
 
     // Sessions redeemed today: already paid for, so they bring in no cash and
     // are reported separately to explain visits with no fee.
@@ -250,18 +272,29 @@ export class ReportsService {
     const appointmentRevenue = Number(paidAgg._sum.fee ?? 0);
     const packageRevenue = Number(packagesPaid._sum.amount ?? 0);
 
+    const cash =
+      Number(appointmentCash._sum.fee ?? 0) + Number(packagesCash._sum.amount ?? 0);
+    const card =
+      Number(appointmentCard._sum.fee ?? 0) + Number(packagesCard._sum.amount ?? 0);
+
+    const round = (value: number) => Math.round(value * 100) / 100;
+
     return {
       date: dateKey,
       appointments: {
         collected: appointmentRevenue,
         count: paidCount,
-        vaccineComponent: Math.round(vaccineRevenue * 100) / 100,
+        vaccineComponent: round(vaccineRevenue),
       },
       packages: { collected: packageRevenue, count: packagesPaid._count._all },
       sessionsRedeemed,
       outstanding: { amount: Number(unpaidAgg._sum.fee ?? 0), count: unpaidCount },
       discountsGiven: Number(discountAgg._sum.discountAmount ?? 0),
-      expectedInRegister: Math.round((appointmentRevenue + packageRevenue) * 100) / 100,
+      collectedTotal: round(appointmentRevenue + packageRevenue),
+      byCash: round(cash),
+      byCard: round(card),
+      // Card takings settle to the bank, so only cash should be in the drawer.
+      expectedInRegister: round(cash),
     };
   }
 }

@@ -26,6 +26,8 @@ export interface InsuranceLabels {
   save: string;
   cancel: string;
   selectOne: string;
+  replaceCard: string;
+  replaceCardHint: string;
 }
 
 export function InsuranceControls({
@@ -128,6 +130,17 @@ export function InsuranceControls({
                   />
                 </label>
               </div>
+
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold">{labels.replaceCard}</span>
+                <input
+                  name="insuranceCard"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
+                  className="w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-sm file:me-3 file:rounded-md file:border-0 file:bg-[color:var(--color-brand-soft)] file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-[color:var(--color-brand)]"
+                />
+                <span className="mt-1 block text-xs text-muted">{labels.replaceCardHint}</span>
+              </label>
 
               {state?.error && (
                 <p role="alert" className="rounded-lg bg-[color:var(--color-danger-soft)] px-3 py-2 text-sm text-[color:var(--color-danger)]">

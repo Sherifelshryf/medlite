@@ -97,6 +97,9 @@ export default async function ReportsPage({
           expectedInRegister: t.expectedInRegister,
           reconcileHint: t.reconcileHint,
           noRevenue: t.noRevenue,
+          collectedTotal: t.collectedTotal,
+          byCash: t.byCash,
+          byCard: t.byCard,
         }}
       />
 

@@ -326,9 +326,19 @@ describe('Appointments (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ status });
 
-    it('moves through the working day', async () => {
+    it('moves through the working day, once the visit has been paid for', async () => {
       expect((await move('WAITING').expect(201)).body.status).toBe('WAITING');
       expect((await move('IN_CLINIC').expect(201)).body.status).toBe('IN_CLINIC');
+
+      // A visit that still owes money cannot be closed.
+      await move('DONE').expect(409);
+
+      await api()
+        .post(`/v1/appointments/${id}/paid`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ method: 'CASH' })
+        .expect(201);
+
       expect((await move('DONE').expect(201)).body.status).toBe('DONE');
     });
 
@@ -492,8 +502,9 @@ describe('Appointments (e2e)', () => {
       expect(body.total).toBeGreaterThan(0);
       expect(body.done).toBeGreaterThanOrEqual(1);
       expect(body.cancelled).toBeGreaterThanOrEqual(1);
-      expect(body.totalRooms).toBeGreaterThan(0);
-      expect(body.freeRooms).toBeLessThanOrEqual(body.totalRooms);
+      // Rooms were removed: the source structure never defined them.
+      expect(body.totalRooms).toBeUndefined();
+      expect(body.freeRooms).toBeUndefined();
       expect(body.total).toBe(
         body.scheduled + body.waiting + body.inClinic + body.done + body.cancelled + body.noShow,
       );

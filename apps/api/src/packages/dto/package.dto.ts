@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsDateString,
   IsInt,
   IsNumber,
@@ -84,6 +85,14 @@ export class AssignPackageDto {
 
   @IsOptional() @IsBoolean()
   markPaid?: boolean;
+
+  @IsOptional() @IsIn(['CASH', 'CARD'])
+  paymentMethod?: 'CASH' | 'CARD';
+}
+
+export class PackagePaymentDto {
+  @IsIn(['CASH', 'CARD'])
+  method!: 'CASH' | 'CARD';
 }
 
 export class ListAssignmentsDto {

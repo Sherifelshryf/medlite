@@ -7,6 +7,7 @@ import {
   CreatePackageDto,
   ListAssignmentsDto,
   ListPackagesDto,
+  PackagePaymentDto,
   UpdatePackageDto,
 } from './dto/package.dto';
 import { PackagesService } from './packages.service';
@@ -42,8 +43,12 @@ export class PackagesController {
 
   @Post('assignments/:id/paid')
   @RequirePermissions('package:assign')
-  markPaid(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.packages.setPaid(user, id, true);
+  markPaid(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PackagePaymentDto,
+  ) {
+    return this.packages.setPaid(user, id, true, dto.method);
   }
 
   @Post('assignments/:id/unpaid')

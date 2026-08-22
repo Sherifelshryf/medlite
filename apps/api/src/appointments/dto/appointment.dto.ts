@@ -17,7 +17,12 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { AppointmentStatus, DeliveryMode, TriagePriority } from '../../generated/prisma/enums';
+import {
+  AppointmentStatus,
+  DeliveryMode,
+  PaymentMethod,
+  TriagePriority,
+} from '../../generated/prisma/enums';
 
 /** The field set the source brief defines for New Appointment. */
 export class CreateAppointmentDto {
@@ -195,6 +200,12 @@ export class ChangeStatusDto {
 
   @IsOptional() @IsString() @MaxLength(300)
   reason?: string;
+}
+
+/** Taking payment: how it was taken decides whether it lands in the register. */
+export class RecordPaymentDto {
+  @IsEnum(PaymentMethod)
+  method!: PaymentMethod;
 }
 
 export class CancelAppointmentDto {

@@ -872,11 +872,12 @@ describe('Packages, payment and insurance (e2e)', () => {
       const res = await api()
         .post(`/v1/packages/assignments/${assignmentId}/paid`)
         .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ method: 'CASH' })
         .expect(201);
       expect(res.body.isPaid).toBe(true);
     });
 
-    it('spends a session when a visit draws on the package, and charges nothing', async () => {
+    it('charges nothing for a package visit, and spends the session only once it happens', async () => {
       const res = await book(secretaryToken, {
         scheduledAt: slotAt(0),
         patientPackageId: assignmentId,
@@ -885,6 +886,20 @@ describe('Packages, payment and insurance (e2e)', () => {
 
       expect(res.body.fee).toBeNull();
       expect(res.body.patientPackage.invoiceCode).toMatch(/^INV-/);
+
+      // Booking alone must not cost a session: a cancelled visit would
+      // otherwise take one with it.
+      const booked = await api()
+        .get(`/v1/packages/assignments/${assignmentId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(booked.body.sessionsRemaining).toBe(3);
+
+      await api()
+        .post(`/v1/appointments/${res.body.id}/complete`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ notes: 'Session done.' })
+        .expect(201);
 
       const after = await api()
         .get(`/v1/packages/assignments/${assignmentId}`)
@@ -984,6 +999,55 @@ describe('Packages, payment and insurance (e2e)', () => {
       expect(refused.body.message).toMatch(/only a doctor/i);
     });
 
+    it('refuses to complete a visit that has not been paid for', async () => {
+      const res = await book(adminToken, { scheduledAt: slotAt(7) }).expect(201);
+      created.push(res.body.id);
+
+      const refused = await api()
+        .post(`/v1/appointments/${res.body.id}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status: 'DONE' })
+        .expect(409);
+      expect(refused.body.message).toMatch(/not been paid/i);
+
+      await api()
+        .post(`/v1/appointments/${res.body.id}/paid`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ method: 'CASH' })
+        .expect(201);
+
+      await api()
+        .post(`/v1/appointments/${res.body.id}/status`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status: 'DONE' })
+        .expect(201);
+    });
+
+    it('keeps card takings out of the register total', async () => {
+      const before = (
+        await api().get('/v1/reports/daily').set('Authorization', `Bearer ${adminToken}`).expect(200)
+      ).body;
+
+      const res = await book(adminToken, { scheduledAt: slotAt(8) }).expect(201);
+      created.push(res.body.id);
+
+      await api()
+        .post(`/v1/appointments/${res.body.id}/paid`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ method: 'CARD' })
+        .expect(201);
+
+      const after = (
+        await api().get('/v1/reports/daily').set('Authorization', `Bearer ${adminToken}`).expect(200)
+      ).body;
+
+      const fee = Number(res.body.fee);
+      expect(after.collectedTotal).toBe(before.collectedTotal + fee);
+      expect(after.byCard).toBe(before.byCard + fee);
+      // Card settles to the bank, so the drawer figure does not move.
+      expect(after.expectedInRegister).toBe(before.expectedInRegister);
+    });
+
     it('lets reception record payment', async () => {
       const res = await book(secretaryToken, { scheduledAt: slotAt(6) }).expect(201);
       created.push(res.body.id);
@@ -991,8 +1055,10 @@ describe('Packages, payment and insurance (e2e)', () => {
       const paid = await api()
         .post(`/v1/appointments/${res.body.id}/paid`)
         .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ method: 'CARD' })
         .expect(201);
       expect(paid.body.isPaid).toBe(true);
+      expect(paid.body.paymentMethod).toBe('CARD');
     });
 
     it('only lets an administrator remove a doctor', async () => {
@@ -1121,8 +1187,13 @@ describe('Notifications and reports (e2e)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
-      expect(res.body.expectedInRegister).toBe(
+      expect(res.body.collectedTotal).toBe(
         Math.round((res.body.appointments.collected + res.body.packages.collected) * 100) / 100,
+      );
+      // Only cash belongs in the drawer.
+      expect(res.body.expectedInRegister).toBe(res.body.byCash);
+      expect(res.body.collectedTotal).toBe(
+        Math.round((res.body.byCash + res.body.byCard) * 100) / 100,
       );
       // Vaccines are part of the appointment total, not money on top of it.
       expect(res.body.appointments.vaccineComponent).toBeLessThanOrEqual(

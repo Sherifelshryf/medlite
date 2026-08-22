@@ -170,6 +170,12 @@ export default async function ReservationsPage({
                             patientName={appointment.patient.fullName}
                             labels={labels}
                             canComplete={canComplete}
+                            confirmLabels={{
+                              title: t.confirmComplete,
+                              hint: t.confirmCompleteHint,
+                              confirm: t.yesComplete,
+                              cancel: t.cancel2,
+                            }}
                           />
                         </td>
                       </tr>

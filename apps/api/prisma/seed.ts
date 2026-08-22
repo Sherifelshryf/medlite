@@ -61,7 +61,6 @@ interface ProviderSpec {
     clinic: string;
     employment: 'FULL_TIME' | 'PART_TIME';
     fee: number;
-    room: string;
   }[];
   visitTypes: { name: string; fee: number; duration: number; vaccine?: boolean }[];
   services: { name: string; fee: number }[];
@@ -103,9 +102,9 @@ const SPECS: ProviderSpec[] = [
       { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
     ],
     doctors: [
-      { name: 'Dr. Ahmed Saleh', specialty: 'Dermatology', clinic: 'Dermatology', employment: 'FULL_TIME', fee: 450, room: 'Suite 201' },
-      { name: 'Dr. Sara Nabil', specialty: 'General practice', clinic: 'General practice', employment: 'FULL_TIME', fee: 350, room: 'Suite 204' },
-      { name: 'Dr. Mona Mostafa', specialty: 'Pediatrics', clinic: 'Pediatrics', employment: 'PART_TIME', fee: 400, room: 'Suite 105' },
+      { name: 'Dr. Ahmed Saleh', specialty: 'Dermatology', clinic: 'Dermatology', employment: 'FULL_TIME', fee: 450 },
+      { name: 'Dr. Sara Nabil', specialty: 'General practice', clinic: 'General practice', employment: 'FULL_TIME', fee: 350 },
+      { name: 'Dr. Mona Mostafa', specialty: 'Pediatrics', clinic: 'Pediatrics', employment: 'PART_TIME', fee: 400 },
     ],
     visitTypes: [
       { name: 'Consultation', fee: 450, duration: 30 },
@@ -176,8 +175,8 @@ const SPECS: ProviderSpec[] = [
       { name: 'Sidi Gaber branch', clinics: ['Dentistry'] },
     ],
     doctors: [
-      { name: 'Dr. Laila Abdel Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 300, room: 'Room 302' },
-      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME', fee: 400, room: 'Room 308' },
+      { name: 'Dr. Laila Abdel Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 300 },
+      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME', fee: 400 },
     ],
     visitTypes: [
       { name: 'Consultation', fee: 400, duration: 30 },
@@ -361,7 +360,6 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
             specialty: d.specialty,
             employmentType: d.employment,
             consultationFee: d.fee,
-            room: d.room,
             // Reassign on every run: without this a doctor keeps pointing at
             // a clinic that may have been renamed or moved between branches.
             clinicId: clinicIds.get(d.clinic) ?? null,
@@ -374,7 +372,6 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
             specialty: d.specialty,
             employmentType: d.employment,
             consultationFee: d.fee,
-            room: d.room,
             clinicId: clinicIds.get(d.clinic) ?? null,
           },
         });
