@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsNumber,
   IsDateString,
   IsInt,
   IsOptional,
@@ -49,6 +50,10 @@ export class CreatePatientDto {
 
   @IsOptional() @IsDateString()
   insuranceExpiry?: string;
+
+  /** Percentage the policy takes off the bill. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) @Type(() => Number)
+  insuranceDiscount?: number;
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string;

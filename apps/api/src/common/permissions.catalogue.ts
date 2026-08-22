@@ -9,8 +9,14 @@ export const PERMISSIONS: Record<string, string> = {
   'appointment:create': 'Create appointments',
   'appointment:update': 'Edit and reschedule appointments',
   'appointment:cancel': 'Cancel appointments',
+  /// Moving a patient through the day: arrived, waiting, in the room.
+  'appointment:checkin': 'Check patients in and move them through the queue',
+  /// Closing a visit. Separate from check-in because only a clinician can say
+  /// a consultation happened.
+  'appointment:complete': 'Complete a visit',
   /// Writing findings and prescriptions against a visit.
   'appointment:clinical': 'Record notes and medication on an appointment',
+  'appointment:payment': 'Mark an appointment as paid',
 
   'patient:view': 'View and search patients',
   'patient:create': 'Register new patients',
@@ -19,9 +25,13 @@ export const PERMISSIONS: Record<string, string> = {
 
   'doctor:view': 'View doctors and schedules',
   'doctor:manage': 'Create and edit doctors and their working hours',
+  'doctor:delete': 'Remove doctors',
 
   'package:view': 'View packages and patient package usage',
-  'package:manage': 'Create, edit, assign, and record package usage',
+  'package:manage': 'Create, edit, and remove packages',
+  /// Selling a package to a patient. The front desk does this; only an
+  /// administrator changes what is on offer.
+  'package:assign': 'Assign a package to a patient and take payment',
 
   'inventory:view': 'View inventory items and usage history',
   /// Changing what the provider stocks: add, edit, archive, restock.
@@ -62,11 +72,16 @@ export const SYSTEM_ROLES: Record<string, { name: string; nameAr: string; permis
       'appointment:create',
       'appointment:update',
       'appointment:cancel',
+      // Reception moves patients through the queue and takes payment, but
+      // does not close a visit: only a clinician can say it happened.
+      'appointment:checkin',
+      'appointment:payment',
       'patient:view',
       'patient:create',
       'patient:update',
       'doctor:view',
       'package:view',
+      'package:assign',
       // Front desk reads stock levels but never changes them.
       'inventory:view',
       'report:view',
@@ -80,6 +95,8 @@ export const SYSTEM_ROLES: Record<string, { name: string; nameAr: string; permis
       'dashboard:view',
       'appointment:view',
       'appointment:update',
+      'appointment:checkin',
+      'appointment:complete',
       'appointment:clinical',
       // Read-only on patients: a doctor records against the visit, not the
       // demographic record.

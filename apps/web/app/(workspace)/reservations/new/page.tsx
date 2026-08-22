@@ -1,7 +1,7 @@
 import { api } from '@/lib/api';
 import { readLocale } from '@/lib/locale';
 import { dict, DELIVERY_LABEL, PRIORITY_LABEL } from '@/lib/i18n';
-import type { Reference } from '@/lib/types';
+import type { PackageAssignment, Reference } from '@/lib/types';
 import { PageHeader } from '../../page-header';
 import { AppointmentForm } from './appointment-form';
 
@@ -10,7 +10,12 @@ export const dynamic = 'force-dynamic';
 export default async function NewAppointmentPage() {
   const locale = await readLocale();
   const t = dict(locale);
-  const reference = await api<Reference>('/reference');
+  const [reference, packages] = await Promise.all([
+    api<Reference>('/reference'),
+    api<PackageAssignment[]>('/packages/assignments?activeOnly=true').catch(
+      () => [] as PackageAssignment[],
+    ),
+  ]);
 
   return (
     <>
@@ -18,6 +23,7 @@ export default async function NewAppointmentPage() {
       <main className="p-6">
         <AppointmentForm
           reference={reference}
+          packages={packages}
           locale={locale}
           labels={{
             patient: t.patient,
@@ -53,11 +59,17 @@ export default async function NewAppointmentPage() {
             totalDue: t.totalDue,
             overrideFee: t.overrideFee,
             autoCalculated: t.autoCalculated,
-            medication: 'Medication',
-            vaccination: 'Vaccination',
             insurance: t.insurance,
-            insuranceExpiry: t.insuranceExpiry,
             notes: t.chiefComplaint,
+            useInsurance: t.useInsurance,
+            insuranceDiscount: t.insuranceDiscount,
+            insuranceExpiredMsg: t.insuranceExpiredMsg,
+            noInsuranceOnFile: t.noInsuranceOnFile,
+            usePackage: t.usePackage,
+            packageCovers: t.packageCovers,
+            sessions: t.sessions,
+            selectPatientFirst: t.selectPatient,
+            discount: t.discount,
             referred: t.referred,
             referredHint: t.referredHint,
             referringDoctor: t.referringDoctor,

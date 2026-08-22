@@ -73,7 +73,7 @@ export class AppointmentsController {
   }
 
   @Post(':id/status')
-  @RequirePermissions('appointment:update')
+  @RequirePermissions('appointment:checkin')
   changeStatus(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -94,13 +94,25 @@ export class AppointmentsController {
   }
 
   @Post(':id/complete')
-  @RequirePermissions('appointment:clinical')
+  @RequirePermissions('appointment:complete')
   complete(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CompleteVisitDto,
   ) {
     return this.appointments.completeVisit(user, id, dto);
+  }
+
+  @Post(':id/paid')
+  @RequirePermissions('appointment:payment')
+  markPaid(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.appointments.setPaid(user, id, true);
+  }
+
+  @Post(':id/unpaid')
+  @RequirePermissions('appointment:payment')
+  markUnpaid(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.appointments.setPaid(user, id, false);
   }
 
   @Post(':id/cancel')

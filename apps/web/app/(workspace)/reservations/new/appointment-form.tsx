@@ -15,7 +15,7 @@ import {
   PatientIntakeFields,
   type IntakeLabels,
 } from "@/components/patient-intake";
-import type { PatientSummary, Reference, Slot } from "@/lib/types";
+import type { PackageAssignment, PatientSummary, Reference, Slot } from "@/lib/types";
 import {
   createAppointmentAction,
   createPatientAction,
@@ -59,19 +59,27 @@ interface Labels {
   totalDue: string;
   overrideFee: string;
   autoCalculated: string;
-  medication: string;
-  vaccination: string;
   insurance: string;
-  insuranceExpiry: string;
   notes: string;
+  useInsurance: string;
+  insuranceDiscount: string;
+  insuranceExpiredMsg: string;
+  noInsuranceOnFile: string;
+  usePackage: string;
+  packageCovers: string;
+  sessions: string;
+  selectPatientFirst: string;
+  discount: string;
 }
 
 export function AppointmentForm({
   reference,
+  packages,
   locale,
   labels,
 }: {
   reference: Reference;
+  packages: PackageAssignment[];
   locale: Locale;
   labels: Labels;
 }) {
@@ -99,6 +107,8 @@ export function AppointmentForm({
   const [vaccineQty, setVaccineQty] = useState<Record<string, number>>({});
   const [referred, setReferred] = useState(false);
   const [referrerId, setReferrerId] = useState("");
+  const [useInsurance, setUseInsurance] = useState(false);
+  const [packageId, setPackageId] = useState("");
   const [feeOverride, setFeeOverride] = useState("");
 
   // Clinics belong to a branch, and a doctor works in a clinic, so each
@@ -134,7 +144,25 @@ export function AppointmentForm({
     (sum, line) => sum + Number(line.vaccine.unitPrice ?? 0) * line.quantity,
     0,
   );
-  const computedTotal = clinicFee + doctorFee + vaccineFee;
+  // Insurance and packages both change what is owed, so the summary has to
+  // know about them before it can show a total.
+  const hasInsurance = Boolean(patient?.insuranceProvider && patient?.insuranceExpiry);
+  const insuranceExpired =
+    hasInsurance && new Date(patient!.insuranceExpiry!).getTime() < Date.now();
+  const insuranceDiscount = Number(patient?.insuranceDiscount ?? 0);
+
+  const patientPackages = packages.filter(
+    (row) =>
+      row.patient.id === patient?.id && row.isActive && !row.isExpired && row.sessionsRemaining > 0,
+  );
+  const coveredByPackage = packageId.length > 0;
+
+  const gross = coveredByPackage ? 0 : clinicFee + doctorFee + vaccineFee;
+  const discount =
+    useInsurance && !insuranceExpired
+      ? Math.round(gross * (insuranceDiscount / 100) * 100) / 100
+      : 0;
+  const computedTotal = Math.max(gross - discount, 0);
   const currency = reference.provider.currency;
   const money = (value: number) => `${value.toLocaleString()} ${currency}`;
   const formatSlot = (iso: string) =>
@@ -158,6 +186,12 @@ export function AppointmentForm({
   useEffect(() => {
     if (!givesVaccines) setVaccineQty({});
   }, [givesVaccines]);
+
+  // A different patient means different cover and different entitlements.
+  useEffect(() => {
+    setUseInsurance(false);
+    setPackageId("");
+  }, [patient?.id]);
 
   useEffect(() => {
     const timer = setTimeout(
@@ -194,6 +228,11 @@ export function AppointmentForm({
           their values have to be submitted explicitly. */}
         <input type="hidden" name="visitTypeId" value={visitTypeId} />
         <input type="hidden" name="computedFee" value={String(computedTotal)} />
+        <input
+          type="hidden"
+          name="useInsurance"
+          value={useInsurance && !insuranceExpired ? "true" : ""}
+        />
 
         <section className="rounded-2xl border border-line bg-surface p-5">
           <h2 className="mb-3 font-semibold">1 · {labels.patient}</h2>
@@ -417,7 +456,7 @@ export function AppointmentForm({
           the total is only meaningful once everything that feeds it is set. */}
         <section className="rounded-2xl border border-line bg-surface p-5">
           <h2 className="mb-4 font-semibold">
-            4 · Medication, vaccination &amp; insurance
+            4 · {labels.insurance}
           </h2>
 
           {givesVaccines && (
@@ -511,22 +550,61 @@ export function AppointmentForm({
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Text name="medication" label={labels.medication} />
-            {!givesVaccines && (
-              <Text name="vaccination" label={labels.vaccination} />
-            )}
-            <Text
-              name="insuranceProvider"
-              label={labels.insurance}
-              defaultValue={patient?.insuranceProvider ?? ""}
-            />
-            <Text
-              name="insuranceExpiry"
-              label={labels.insuranceExpiry}
-              type="date"
-            />
-          </div>
+          {patient ? (
+            <>
+              {/* Cover and payment are the front desk's business. What was
+                  given and what was found is the clinician's, recorded when
+                  the visit closes. */}
+              <label className="flex items-start gap-2.5 rounded-lg border border-line bg-subtle p-3">
+                <input
+                  type="checkbox"
+                  checked={useInsurance}
+                  disabled={!hasInsurance}
+                  onChange={(event) => setUseInsurance(event.target.checked)}
+                  className="mt-0.5 accent-[color:var(--color-brand)]"
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{labels.useInsurance}</span>
+                  <span className="block text-xs text-muted">
+                    {hasInsurance
+                      ? `${patient.insuranceProvider} · ${labels.insuranceDiscount} ${insuranceDiscount}%`
+                      : labels.noInsuranceOnFile}
+                  </span>
+                </span>
+              </label>
+
+              {useInsurance && insuranceExpired && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-lg bg-[color:var(--color-danger-soft)] px-3 py-2 text-sm font-medium text-[color:var(--color-danger)]"
+                >
+                  {labels.insuranceExpiredMsg}
+                </p>
+              )}
+
+              {patientPackages.length > 0 && (
+                <label className="mt-4 block">
+                  <span className="mb-1.5 block text-sm font-medium">{labels.usePackage}</span>
+                  <select
+                    name="patientPackageId"
+                    value={packageId}
+                    onChange={(event) => setPackageId(event.target.value)}
+                    className={field}
+                  >
+                    <option value="">—</option>
+                    {patientPackages.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.package.name} — {option.sessionsRemaining}/{option.sessionsTotal}{' '}
+                        {labels.sessions.toLowerCase()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted">{labels.selectPatientFirst}</p>
+          )}
         </section>
 
         <section className="rounded-2xl border border-line bg-surface p-5">
@@ -554,7 +632,15 @@ export function AppointmentForm({
               note={doctor?.fullName}
               value={money(doctorFee)}
             />
-            {chosenVaccines.map((line) => (
+            {coveredByPackage && <Line label={labels.packageCovers} value={money(0)} />}
+          {discount > 0 && (
+            <Line
+              label={labels.discount}
+              note={`${patient?.insuranceProvider ?? ""} ${insuranceDiscount}%`}
+              value={`− ${money(discount)}`}
+            />
+          )}
+          {chosenVaccines.map((line) => (
               <Line
                 key={line.vaccine.id}
                 label={line.vaccine.name}
@@ -607,7 +693,9 @@ export function AppointmentForm({
         <div className="flex gap-3">
           <button
             type="submit"
-            disabled={submitting || !patient || !slot || !doctorId}
+            disabled={
+              submitting || !patient || !slot || !doctorId || (useInsurance && insuranceExpired)
+            }
             className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-dark disabled:opacity-50"
           >
             {submitting ? "…" : labels.create}

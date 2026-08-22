@@ -4,7 +4,15 @@ import { api } from '@/lib/api';
 import { formatTime, getMe, getReference, getTimezone, providerToday } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict, DOCTOR_STATUS_LABEL } from '@/lib/i18n';
-import type { Appointment, AuthUser, DaySummary, DoctorRow, Paged, PatientSummary } from '@/lib/types';
+import type {
+  Appointment,
+  AuthUser,
+  DaySummary,
+  DoctorRow,
+  InventoryItem,
+  Paged,
+  PatientSummary,
+} from '@/lib/types';
 import { Icon } from '@/components/icons';
 import {
   Avatar,
@@ -18,7 +26,7 @@ import {
   StatCard,
   StatusPill,
 } from '@/components/ui';
-import { QueueAction } from './queue-actions';
+import { PaidToggle, QueueAction } from './queue-actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +37,12 @@ const DOCTOR_STATUS_STYLE: Record<string, string> = {
   OFF_DUTY: 'bg-slate-100 text-slate-500',
 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const params = await searchParams;
   const locale = await readLocale();
   const t = dict(locale);
   const timeZone = await getTimezone();
@@ -49,10 +62,52 @@ export default async function DashboardPage() {
     api<DoctorRow[]>('/doctors').catch(() => [] as DoctorRow[]),
   ]);
 
+  const stock = me.permissions.includes('inventory:record')
+    ? await api<{ items: InventoryItem[] }>('/inventory?stock=in_stock')
+        .then((r) => r.items.map((i) => ({ id: i.id, name: i.name, unit: i.unit, quantity: Number(i.quantity) })))
+        .catch(() => [])
+    : [];
+
+  const completeLabels = {
+    completeVisit: t.completeVisit,
+    clinicalNotes: t.clinicalNotes,
+    medications: t.medications,
+    whatWasUsed: t.whatWasUsed,
+    addUsedItem: t.addUsedItem,
+    reviewBeforeClosing: t.reviewBeforeClosing,
+    nothingUsed: t.nothingUsed,
+    inStock: t.inStockLabel,
+    cancel: t.cancel2,
+  };
+
   // The queue is the day's live work: everyone not yet finished or cancelled.
   const RANK: Record<string, number> = { EMERGENCY: 0, URGENT: 1, FOLLOW_UP: 2, ROUTINE: 3 };
-  const queue = day.items
-    .filter((a) => ['WAITING', 'IN_CLINIC', 'SCHEDULED'].includes(a.status))
+  const open = day.items.filter((a) => ['WAITING', 'IN_CLINIC', 'SCHEDULED'].includes(a.status));
+
+  // One queue per clinic: a shared list across dermatology, paediatrics and
+  // general practice is unreadable once the day fills up. The same clinic name
+  // can exist in two branches, so a repeated name is qualified by its branch
+  // rather than shown twice identically.
+  const clinicEntries = [...new Map(open.map((a) => [a.clinic.id, a])).values()];
+  const nameCounts = new Map<string, number>();
+  for (const entry of clinicEntries) {
+    nameCounts.set(entry.clinic.name, (nameCounts.get(entry.clinic.name) ?? 0) + 1);
+  }
+  const clinicsWithQueue = clinicEntries
+    .map((entry) => ({
+      id: entry.clinic.id,
+      label:
+        (nameCounts.get(entry.clinic.name) ?? 0) > 1
+          ? `${entry.clinic.name} · ${entry.branch.name}`
+          : entry.clinic.name,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  const selectedClinic = params.clinic && clinicsWithQueue.some((c) => c.id === params.clinic)
+    ? params.clinic
+    : null;
+
+  const queue = open
+    .filter((a) => !selectedClinic || a.clinic.id === selectedClinic)
     .sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.scheduledAt.localeCompare(b.scheduledAt));
   const onDuty = doctors.filter((d) => d.status !== 'OFF_DUTY');
   const availableNow = doctors.filter((d) => d.status === 'AVAILABLE');
@@ -65,6 +120,8 @@ export default async function DashboardPage() {
   const progress = summary.total ? Math.round((summary.done / summary.total) * 100) : 0;
   const currency = reference.provider.currency;
   const labels = { checkIn: t.checkIn, startVisit: t.startVisit, complete: t.complete };
+  const canComplete = me.permissions.includes('appointment:complete');
+  const canTakePayment = me.permissions.includes('appointment:payment');
 
   const dateLabel = new Date(`${today}T12:00:00Z`).toLocaleDateString(
     locale === 'ar' ? 'ar-EG' : 'en-GB',
@@ -146,6 +203,20 @@ export default async function DashboardPage() {
               }
             />
 
+            {clinicsWithQueue.length > 1 && (
+              <div className="flex flex-wrap gap-1.5 border-b border-line px-5 py-2.5">
+                <ClinicTab href="/" label={`${t.allClinics} (${open.length})`} active={!selectedClinic} />
+                {clinicsWithQueue.map((clinic) => (
+                  <ClinicTab
+                    key={clinic.id}
+                    href={`/?clinic=${clinic.id}`}
+                    label={`${clinic.label} (${open.filter((a) => a.clinic.id === clinic.id).length})`}
+                    active={selectedClinic === clinic.id}
+                  />
+                ))}
+              </div>
+            )}
+
             {queue.length === 0 ? (
               <EmptyState
                 message={summary.total === 0 ? t.clinicClosed : t.noQueue}
@@ -178,8 +249,24 @@ export default async function DashboardPage() {
                       </p>
                     </div>
 
+                    {canTakePayment && (
+                      <PaidToggle
+                        id={appointment.id}
+                        paid={appointment.isPaid}
+                        labels={{ paid: t.paid, unpaid: t.unpaid }}
+                      />
+                    )}
                     <StatusPill status={appointment.status} locale={locale} />
-                    <QueueAction id={appointment.id} status={appointment.status} labels={labels} />
+                    <QueueAction
+                      id={appointment.id}
+                      status={appointment.status}
+                      patientName={appointment.patient.fullName}
+                      labels={labels}
+                      canComplete={canComplete}
+                      stock={stock}
+                      canRecordStock={me.permissions.includes('inventory:record')}
+                      completeLabels={completeLabels}
+                    />
                   </li>
                 ))}
               </ul>
@@ -265,6 +352,22 @@ export default async function DashboardPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+function ClinicTab({ href, label, active }: { href: string; label: string; active: boolean }) {
+  return (
+    <Link
+      prefetch={false}
+      href={href}
+      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+        active
+          ? 'bg-[color:var(--color-brand)] text-white'
+          : 'bg-subtle text-body hover:bg-canvas'
+      }`}
+    >
+      {label}
+    </Link>
   );
 }
 

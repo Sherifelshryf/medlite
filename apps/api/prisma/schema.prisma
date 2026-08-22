@@ -103,6 +103,7 @@ model Clinic {
   doctors         Doctor[]
   appointments    Appointment[]
   doctorSchedules DoctorSchedule[]
+  packages        Package[]
 
   @@unique([providerId, branchId, name])
   @@index([providerId])
@@ -259,6 +260,7 @@ model Doctor {
   appointments   Appointment[]
   referrals      Patient[]        @relation("PatientReferredByDoctor")
   referredVisits Appointment[]    @relation("AppointmentReferrer")
+  packages       Package[]
 
   @@index([providerId])
   @@index([clinicId])
@@ -323,6 +325,8 @@ model Patient {
   insuranceProvider  String?
   insuranceNumber    String?
   insuranceExpiry    DateTime? @db.Date
+  /// Percentage the policy takes off the bill, 0-100.
+  insuranceDiscount  Decimal?  @db.Decimal(5, 2)
   /// Provider-defined extra fields, so staff are not forced into a fixed form.
   customFields       Json      @default("{}")
   isActive           Boolean   @default(true)
@@ -464,6 +468,12 @@ model Appointment {
   notes              String?
   /// Set when the visit arrived through a referral from another doctor.
   referredByDoctorId String?           @db.Uuid
+  /// What the bill was reduced by, kept beside the fee so an invoice can
+  /// be explained later even if the policy changes.
+  discountAmount     Decimal?          @db.Decimal(10, 2)
+  isPaid             Boolean           @default(false)
+  paidAt             DateTime?
+  paidById           String?           @db.Uuid
   customFields       Json              @default("{}")
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
@@ -476,9 +486,11 @@ model Appointment {
   visitType  VisitType? @relation(fields: [visitTypeId], references: [id], onDelete: SetNull)
   referredBy Doctor?    @relation("AppointmentReferrer", fields: [referredByDoctorId], references: [id], onDelete: SetNull)
 
-  statusHistory   AppointmentStatusHistory[]
-  packageUsages   PackageUsage[]
-  inventoryUsages InventoryUsage[]
+  statusHistory    AppointmentStatusHistory[]
+  packageUsages    PackageUsage[]
+  inventoryUsages  InventoryUsage[]
+  patientPackage   PatientPackage?            @relation(fields: [patientPackageId], references: [id])
+  patientPackageId String?                    @db.Uuid
 
   @@index([providerId, scheduledAt])
   @@index([providerId, status])
@@ -511,10 +523,15 @@ model AppointmentStatusHistory {
 model Package {
   id           String   @id @default(uuid()) @db.Uuid
   providerId   String   @db.Uuid
+  clinicId     String?  @db.Uuid
+  /// Optional: some packages are with a named doctor, others with the clinic.
+  doctorId     String?  @db.Uuid
   name         String
   nameAr       String?
   description  String?
   price        Decimal  @db.Decimal(10, 2)
+  /// How many visits the package covers.
+  sessionCount Int      @default(1)
   /// Days of validity from assignment; null means no expiry.
   validityDays Int?
   isActive     Boolean  @default(true)
@@ -522,6 +539,8 @@ model Package {
   updatedAt    DateTime @updatedAt
 
   provider Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  clinic   Clinic?          @relation(fields: [clinicId], references: [id], onDelete: SetNull)
+  doctor   Doctor?          @relation(fields: [doctorId], references: [id], onDelete: SetNull)
   items    PackageItem[]
   assigned PatientPackage[]
 
@@ -546,21 +565,30 @@ model PackageItem {
 }
 
 model PatientPackage {
-  id         String    @id @default(uuid()) @db.Uuid
-  providerId String    @db.Uuid
-  patientId  String    @db.Uuid
-  packageId  String    @db.Uuid
-  startsAt   DateTime  @db.Date
-  expiresAt  DateTime? @db.Date
-  isActive   Boolean   @default(true)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id            String    @id @default(uuid()) @db.Uuid
+  providerId    String    @db.Uuid
+  patientId     String    @db.Uuid
+  packageId     String    @db.Uuid
+  /// Human-facing invoice reference shown to staff (INV-000123).
+  invoiceCode   String
+  /// Price at the time of sale, so a later price change cannot rewrite history.
+  amount        Decimal   @db.Decimal(10, 2)
+  sessionsTotal Int       @default(1)
+  isPaid        Boolean   @default(false)
+  paidAt        DateTime?
+  startsAt      DateTime  @db.Date
+  expiresAt     DateTime? @db.Date
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  provider Provider       @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  patient  Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  package  Package        @relation(fields: [packageId], references: [id], onDelete: Restrict)
-  usages   PackageUsage[]
+  provider     Provider       @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  patient      Patient        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  package      Package        @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  usages       PackageUsage[]
+  appointments Appointment[]
 
+  @@unique([providerId, invoiceCode])
   @@index([providerId])
   @@index([patientId])
   @@map("patient_packages")

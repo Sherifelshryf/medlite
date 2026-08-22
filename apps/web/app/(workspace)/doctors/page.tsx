@@ -7,6 +7,7 @@ import type { DoctorRow, ScheduleWindow } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Avatar, Card, EmptyState, PageHeaderCard } from '@/components/ui';
 import { DoctorDialog, type DoctorDialogLabels } from './doctor-dialog';
+import { RemoveDoctorButton } from './remove-doctor';
 import { DoctorFilters } from './filters';
 
 export const dynamic = 'force-dynamic';
@@ -61,6 +62,7 @@ export default async function DoctorsPage({
   ]);
 
   const canManage = me.permissions.includes('doctor:manage');
+  const canRemove = me.permissions.includes('doctor:delete');
   const dialogLabels: DoctorDialogLabels = {
     addDoctor: t.addDoctor,
     editDoctor: t.editItem,

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { formatTime, getReference, getTimezone, providerToday } from '@/lib/format';
+import { formatTime, getMe, getReference, getTimezone, providerToday } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict, STATUS_LABEL } from '@/lib/i18n';
 import type { Appointment, AppointmentDetail, DoctorRow, Paged } from '@/lib/types';
@@ -52,6 +52,7 @@ export default async function ReservationsPage({
     : null;
 
   const labels = { checkIn: t.checkIn, startVisit: t.startVisit, complete: t.complete };
+  const canComplete = (await getMe()).permissions.includes('appointment:complete');
 
   return (
     <main className="space-y-4 p-4 lg:p-6">
@@ -163,7 +164,13 @@ export default async function ReservationsPage({
                         </td>
 
                         <td className="px-4 py-3 text-end align-top">
-                          <QueueAction id={appointment.id} status={appointment.status} labels={labels} />
+                          <QueueAction
+                            id={appointment.id}
+                            status={appointment.status}
+                            patientName={appointment.patient.fullName}
+                            labels={labels}
+                            canComplete={canComplete}
+                          />
                         </td>
                       </tr>
                     );

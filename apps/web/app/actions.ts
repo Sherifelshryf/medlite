@@ -190,3 +190,80 @@ export async function removePatientAction(id: string): Promise<{ error?: string 
   revalidatePath('/patients');
   redirect('/patients');
 }
+
+/** Marks a visit paid, or reverses it. */
+export async function setAppointmentPaidAction(id: string, paid: boolean): Promise<{ error?: string }> {
+  try {
+    await api(`/appointments/${id}/${paid ? 'paid' : 'unpaid'}`, { method: 'POST' });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not update payment.' };
+  }
+  revalidatePath('/', 'layout');
+  return {};
+}
+
+/** Updates or clears a patient's insurance from their record. */
+export async function saveInsuranceAction(
+  _prev: { error?: string; ok?: boolean } | null,
+  form: FormData,
+): Promise<{ error?: string; ok?: boolean }> {
+  const patientId = String(form.get('patientId') ?? '');
+  if (!patientId) return { error: 'Missing patient.' };
+
+  const provider = String(form.get('insuranceProvider') ?? '').trim();
+  const expiry = String(form.get('insuranceExpiry') ?? '').trim();
+  const discount = String(form.get('insuranceDiscount') ?? '').trim();
+
+  if (!provider) return { error: 'Choose an insurer, or use Remove insurance.' };
+  if (!expiry) return { error: 'Add the expiry date.' };
+
+  try {
+    await api(`/patients/${patientId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        insuranceProvider: provider,
+        insuranceExpiry: new Date(expiry).toISOString(),
+        ...(discount ? { insuranceDiscount: Number(discount) } : {}),
+      }),
+    });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not save the insurance.' };
+  }
+
+  revalidatePath('/patients');
+  return { ok: true };
+}
+
+export async function clearInsuranceAction(patientId: string): Promise<{ error?: string }> {
+  try {
+    await api(`/patients/${patientId}/insurance/clear`, { method: 'POST' });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not remove the insurance.' };
+  }
+  revalidatePath('/patients');
+  return {};
+}
+
+export async function deleteDocumentAction(
+  patientId: string,
+  documentId: string,
+): Promise<{ error?: string }> {
+  try {
+    await api(`/patients/${patientId}/documents/${documentId}`, { method: 'DELETE' });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not remove the file.' };
+  }
+  revalidatePath('/patients');
+  return {};
+}
+
+/** Removes a doctor. Deactivation, not deletion: their history is kept. */
+export async function removeDoctorAction(id: string): Promise<{ error?: string }> {
+  try {
+    await api(`/doctors/${id}`, { method: 'DELETE' });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not remove the doctor.' };
+  }
+  revalidatePath('/doctors');
+  return {};
+}

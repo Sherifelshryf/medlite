@@ -738,3 +738,284 @@ describe('Doctor management (e2e)', () => {
       .expect(403);
   });
 });
+
+/**
+ * Packages, payment, and insurance all change what a visit costs, and who may
+ * do what changed with them.
+ */
+describe('Packages, payment and insurance (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let adminToken: string;
+  let secretaryToken: string;
+  let doctorToken: string;
+  let providerId: string;
+  let patientId: string;
+  let branchId: string;
+  let clinicId: string;
+  let doctorId: string;
+  let visitTypeId: string;
+  let slots: { start: string }[] = [];
+  const created: string[] = [];
+  let packageId: string | undefined;
+  let assignmentId: string | undefined;
+
+  const api = () => request(app.getHttpServer());
+  const login = async (email: string): Promise<string> =>
+    (await api().post('/v1/auth/login').send({ email, password: PASSWORD }).expect(200)).body
+      .accessToken;
+
+  const book = (token: string, body: Record<string, unknown>) =>
+    api().post('/v1/appointments').set('Authorization', `Bearer ${token}`).send({
+      patientId,
+      branchId,
+      clinicId,
+      doctorId,
+      visitTypeId,
+      ...body,
+    });
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('v1');
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    providerId = (await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } })).id;
+    branchId = (
+      await prisma.branch.findFirstOrThrow({ where: { providerId, name: 'Nasr City branch' } })
+    ).id;
+    const doctor = await prisma.doctor.findFirstOrThrow({
+      where: { providerId, isActive: true, clinicId: { not: null } },
+    });
+    doctorId = doctor.id;
+    clinicId = doctor.clinicId!;
+    visitTypeId = (
+      await prisma.visitType.findFirstOrThrow({ where: { providerId, requiresVaccine: false } })
+    ).id;
+    patientId = (await prisma.patient.findFirstOrThrow({ where: { providerId, isActive: true } })).id;
+
+    adminToken = await login(A.admin);
+    secretaryToken = await login(A.reception);
+    doctorToken = await login('ahmed.saleh@care-clinic.test');
+
+    for (let offset = 90; offset <= 100 && slots.length === 0; offset += 1) {
+      const day = new Date();
+      day.setUTCDate(day.getUTCDate() + offset);
+      const res = await api()
+        .get(`/v1/appointments/availability?doctorId=${doctorId}&date=${day.toISOString().slice(0, 10)}&durationMin=30`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      if (res.body.length > 20) slots = res.body;
+    }
+    expect(slots.length).toBeGreaterThan(20);
+  });
+
+  afterAll(async () => {
+    if (created.length) {
+      await prisma.packageUsage.deleteMany({ where: { appointmentId: { in: created } } });
+      await prisma.appointmentStatusHistory.deleteMany({ where: { appointmentId: { in: created } } });
+      await prisma.appointment.deleteMany({ where: { id: { in: created } } });
+    }
+    if (assignmentId) {
+      await prisma.packageUsage.deleteMany({ where: { patientPackageId: assignmentId } });
+      await prisma.patientPackage.delete({ where: { id: assignmentId } }).catch(() => undefined);
+    }
+    if (packageId) await prisma.package.delete({ where: { id: packageId } }).catch(() => undefined);
+    await app?.close();
+  });
+
+  const slotAt = (index: number) => slots[index * 4].start;
+
+  describe('packages', () => {
+    it('lets an administrator create one against a clinic', async () => {
+      const res = await api()
+        .post('/v1/packages')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: `Course ${Date.now()}`, clinicId, sessionCount: 3, price: 1500, validityDays: 90 })
+        .expect(201);
+
+      packageId = res.body.id;
+      expect(res.body.sessionCount).toBe(3);
+      expect(res.body.clinic.id).toBe(clinicId);
+    });
+
+    it('does not let a secretary create or remove one', async () => {
+      await api()
+        .post('/v1/packages')
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ name: 'Nope', sessionCount: 1, price: 1 })
+        .expect(403);
+      await api()
+        .delete(`/v1/packages/${packageId}`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .expect(403);
+    });
+
+    it('lets the front desk sell one, producing an invoice', async () => {
+      const res = await api()
+        .post('/v1/packages/assignments')
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ patientId, packageId })
+        .expect(201);
+
+      assignmentId = res.body.id;
+      expect(res.body.invoiceCode).toMatch(/^INV-\d{6}$/);
+      expect(Number(res.body.amount)).toBe(1500);
+      expect(res.body.sessionsRemaining).toBe(3);
+      expect(res.body.isPaid).toBe(false);
+    });
+
+    it('records payment against the invoice', async () => {
+      const res = await api()
+        .post(`/v1/packages/assignments/${assignmentId}/paid`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .expect(201);
+      expect(res.body.isPaid).toBe(true);
+    });
+
+    it('spends a session when a visit draws on the package, and charges nothing', async () => {
+      const res = await book(secretaryToken, {
+        scheduledAt: slotAt(0),
+        patientPackageId: assignmentId,
+      }).expect(201);
+      created.push(res.body.id);
+
+      expect(res.body.fee).toBeNull();
+      expect(res.body.patientPackage.invoiceCode).toMatch(/^INV-/);
+
+      const after = await api()
+        .get(`/v1/packages/assignments/${assignmentId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(after.body.sessionsRemaining).toBe(2);
+    });
+
+    it("refuses a package that belongs to a different patient", async () => {
+      const other = await prisma.patient.findFirstOrThrow({
+        where: { providerId, isActive: true, id: { not: patientId } },
+      });
+      await api()
+        .post('/v1/appointments')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          patientId: other.id,
+          branchId,
+          clinicId,
+          doctorId,
+          visitTypeId,
+          scheduledAt: slotAt(1),
+          patientPackageId: assignmentId,
+        })
+        .expect(404);
+    });
+  });
+
+  describe('insurance', () => {
+    it('applies the recorded discount to the fee', async () => {
+      await prisma.patient.update({
+        where: { id: patientId },
+        data: {
+          insuranceProvider: 'Misr Insurance',
+          insuranceExpiry: new Date(Date.now() + 200 * 86_400_000),
+          insuranceDiscount: 25,
+        },
+      });
+
+      const plain = await book(adminToken, { scheduledAt: slotAt(2) }).expect(201);
+      created.push(plain.body.id);
+
+      const insured = await book(adminToken, { scheduledAt: slotAt(3), useInsurance: true }).expect(201);
+      created.push(insured.body.id);
+
+      const full = Number(plain.body.fee);
+      expect(Number(insured.body.fee)).toBe(full * 0.75);
+      expect(Number(insured.body.discountAmount)).toBe(full * 0.25);
+    });
+
+    it('refuses a booking against expired cover, with wording staff can act on', async () => {
+      await prisma.patient.update({
+        where: { id: patientId },
+        data: { insuranceExpiry: new Date('2024-01-01') },
+      });
+
+      const res = await book(adminToken, { scheduledAt: slotAt(4), useInsurance: true }).expect(409);
+      expect(res.body.message).toBe('Insurance expired, please update patient information.');
+
+      await prisma.patient.update({
+        where: { id: patientId },
+        data: { insuranceExpiry: new Date(Date.now() + 200 * 86_400_000) },
+      });
+    });
+
+    it('refuses recording cover that has already lapsed', async () => {
+      const res = await api()
+        .post('/v1/patients')
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({
+          fullName: 'Lapsed Cover',
+          mobile: `0158${Date.now().toString().slice(-7)}`,
+          insuranceProvider: 'Misr Insurance',
+          insuranceExpiry: '2020-06-30',
+        })
+        .expect(400);
+      expect(res.body.message).toMatch(/already expired/i);
+    });
+  });
+
+  describe('who may do what', () => {
+    it('lets reception check a patient in but not complete the visit', async () => {
+      const res = await book(secretaryToken, { scheduledAt: slotAt(5) }).expect(201);
+      created.push(res.body.id);
+
+      await api()
+        .post(`/v1/appointments/${res.body.id}/status`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ status: 'WAITING' })
+        .expect(201);
+
+      const refused = await api()
+        .post(`/v1/appointments/${res.body.id}/status`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({ status: 'DONE' })
+        .expect(403);
+      expect(refused.body.message).toMatch(/only a doctor/i);
+    });
+
+    it('lets reception record payment', async () => {
+      const res = await book(secretaryToken, { scheduledAt: slotAt(6) }).expect(201);
+      created.push(res.body.id);
+
+      const paid = await api()
+        .post(`/v1/appointments/${res.body.id}/paid`)
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .expect(201);
+      expect(paid.body.isPaid).toBe(true);
+    });
+
+    it('only lets an administrator remove a doctor', async () => {
+      const spare = await prisma.doctor.create({
+        data: { providerId, fullName: `Dr. Spare ${Date.now()}`, isActive: true },
+      });
+
+      await api().delete(`/v1/doctors/${spare.id}`).set('Authorization', `Bearer ${secretaryToken}`).expect(403);
+      await api().delete(`/v1/doctors/${spare.id}`).set('Authorization', `Bearer ${doctorToken}`).expect(403);
+      await api().delete(`/v1/doctors/${spare.id}`).set('Authorization', `Bearer ${adminToken}`).expect(204);
+
+      const after = await prisma.doctor.findUniqueOrThrow({ where: { id: spare.id } });
+      expect(after.isActive).toBe(false);
+
+      await prisma.doctor.delete({ where: { id: spare.id } });
+    });
+
+    it('refuses to remove a doctor who still has upcoming visits', async () => {
+      const res = await api()
+        .delete(`/v1/doctors/${doctorId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(409);
+      expect(res.body.message).toMatch(/upcoming appointment/i);
+    });
+  });
+});

@@ -206,6 +206,69 @@ export class DoctorsService {
   }
 
   /**
+   * Removal deactivates. Appointments reference the doctor and the clinic's
+   * history has to survive them leaving; the record stops appearing in
+   * booking, rosters, and referral lists.
+   */
+  async remove(user: AuthUser, id: string) {
+    const doctor = await this.findOne(user, id);
+
+    const upcoming = await this.prisma.appointment.count({
+      where: {
+        doctorId: id,
+        providerId: user.providerId,
+        scheduledAt: { gte: new Date() },
+        status: { in: ['SCHEDULED', 'WAITING', 'IN_CLINIC'] },
+      },
+    });
+    if (upcoming > 0) {
+      throw new ConflictException(
+        `${doctor.fullName} still has ${upcoming} upcoming appointment(s). Reassign or cancel them first.`,
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.doctor.updateMany({
+        where: { id, providerId: user.providerId },
+        data: { isActive: false },
+      });
+      // Their sign-in goes too, so a removed doctor cannot still log in.
+      if (doctor.userId) {
+        await tx.user.updateMany({
+          where: { id: doctor.userId, providerId: user.providerId },
+          data: { isActive: false },
+        });
+      }
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'doctor.removed',
+      entityType: 'doctor',
+      entityId: id,
+      metadata: { fullName: doctor.fullName },
+    });
+  }
+
+  async restore(user: AuthUser, id: string) {
+    const doctor = await this.prisma.doctor.findFirst({
+      where: { id, providerId: user.providerId },
+      select: { id: true, userId: true },
+    });
+    if (!doctor) throw new NotFoundException('Doctor not found');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.doctor.updateMany({ where: { id }, data: { isActive: true } });
+      if (doctor.userId) {
+        await tx.user.updateMany({ where: { id: doctor.userId }, data: { isActive: true } });
+      }
+    });
+
+    return this.findOne(user, id);
+  }
+
+  /**
    * Replaces the week wholesale rather than patching days: a schedule is read
    * as a whole, and a partial update leaves stale days behind.
    */

@@ -20,6 +20,7 @@ export interface PatientSummary {
   fullNameAr: string | null;
   gender: string | null;
   chronicConditions: string | null;
+  insuranceDiscount: string | null;
   mobile: string;
   ageYears: number | null;
   insuranceProvider: string | null;
@@ -39,6 +40,44 @@ export type AppointmentStatus =
 export type TriagePriority = 'ROUTINE' | 'URGENT' | 'EMERGENCY' | 'FOLLOW_UP';
 export type DeliveryMode = 'IN_PERSON' | 'TELEHEALTH' | 'HOME_VISIT';
 
+export interface PackageRow {
+  id: string;
+  name: string;
+  nameAr: string | null;
+  description: string | null;
+  price: string;
+  sessionCount: number;
+  validityDays: number | null;
+  isActive: boolean;
+  clinic: { id: string; name: string } | null;
+  doctor: { id: string; fullName: string; specialty: string | null } | null;
+  _count: { assigned: number };
+}
+
+export interface PackageAssignment {
+  id: string;
+  invoiceCode: string;
+  amount: string;
+  sessionsTotal: number;
+  sessionsUsed: number;
+  sessionsRemaining: number;
+  isPaid: boolean;
+  paidAt: string | null;
+  isActive: boolean;
+  isExpired: boolean;
+  startsAt: string;
+  expiresAt: string | null;
+  createdAt: string;
+  patient: { id: string; code: string; fullName: string; mobile: string };
+  package: {
+    id: string;
+    name: string;
+    sessionCount: number;
+    clinic: { id: string; name: string } | null;
+    doctor: { id: string; fullName: string } | null;
+  };
+}
+
 export interface Appointment {
   id: string;
   scheduledAt: string;
@@ -46,6 +85,14 @@ export interface Appointment {
   status: AppointmentStatus;
   priority: TriagePriority;
   deliveryMode: DeliveryMode;
+  isPaid: boolean;
+  discountAmount: string | null;
+  patientPackage: {
+    id: string;
+    invoiceCode: string;
+    sessionsTotal: number;
+    package: { id: string; name: string };
+  } | null;
   fee: string | null;
   medication: string | null;
   vaccination: string | null;

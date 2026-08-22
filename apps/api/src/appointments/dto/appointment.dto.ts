@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsBooleanString,
   IsDateString,
   IsEnum,
@@ -70,6 +71,17 @@ export class CreateAppointmentDto {
   /** The doctor who referred this visit, when it came through a referral. */
   @IsOptional() @IsUUID()
   referredByDoctorId?: string;
+
+  /** Draw this visit from a package the patient already holds. */
+  @IsOptional() @IsUUID()
+  patientPackageId?: string;
+
+  /**
+   * Apply the patient's recorded insurance discount to the fee. Refused when
+   * the cover has expired.
+   */
+  @IsOptional() @IsBoolean()
+  useInsurance?: boolean;
 
   /**
    * Vaccines to administer at this visit, drawn from inventory. Each is

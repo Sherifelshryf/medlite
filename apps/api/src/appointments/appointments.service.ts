@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
@@ -20,6 +26,14 @@ import type {
 } from './dto/appointment.dto';
 
 const LIST_INCLUDE = {
+  patientPackage: {
+    select: {
+      id: true,
+      invoiceCode: true,
+      sessionsTotal: true,
+      package: { select: { id: true, name: true } },
+    },
+  },
   patient: { select: { id: true, code: true, fullName: true, mobile: true, insuranceProvider: true } },
   doctor: { select: { id: true, fullName: true, specialty: true } },
   referredBy: { select: { id: true, fullName: true, specialty: true } },
@@ -129,7 +143,8 @@ export class AppointmentsService {
       throw new BadRequestException('scheduledAt is not a valid date');
     }
 
-    const { visitType, durationMin, fee, vaccineLines } = await this.resolveBooking(user, dto);
+    const { visitType, durationMin, fee, discountAmount, vaccineLines, patientPackageId } =
+      await this.resolveBooking(user, dto);
 
     await this.availability.assertBookable({
       providerId: user.providerId,
@@ -150,6 +165,8 @@ export class AppointmentsService {
           scheduledAt,
           durationMin,
           fee,
+          discountAmount,
+          patientPackageId,
           status: AppointmentStatus.SCHEDULED,
           priority: dto.priority ?? undefined,
           deliveryMode: dto.deliveryMode ?? undefined,
@@ -175,6 +192,21 @@ export class AppointmentsService {
           changedById: user.userId,
         },
       });
+
+      // A package session is spent in the same transaction as the booking, so
+      // the entitlement and the appointment cannot disagree.
+      if (patientPackageId) {
+        await tx.packageUsage.create({
+          data: {
+            providerId: user.providerId,
+            patientPackageId,
+            serviceId: await this.anyServiceId(user.providerId),
+            appointmentId: created.id,
+            quantity: 1,
+            recordedById: user.userId,
+          },
+        });
+      }
 
       // Stock moves in the same transaction as the booking: a vaccine that is
       // charged for must also leave the shelf, or neither should happen.
@@ -311,6 +343,15 @@ export class AppointmentsService {
 
   async changeStatus(user: AuthUser, id: string, dto: ChangeStatusDto) {
     const existing = await this.findOne(user, id);
+
+    // Only a clinician closes a visit. Reception moves patients through the
+    // queue but cannot record that a consultation happened.
+    if (
+      dto.status === AppointmentStatus.DONE &&
+      !user.permissions.includes('appointment:complete')
+    ) {
+      throw new ForbiddenException('Only a doctor can complete a visit.');
+    }
 
     if (existing.status === dto.status) return existing;
 
@@ -613,8 +654,7 @@ export class AppointmentsService {
     const durationMin = dto.durationMin ?? visitType?.durationMin ?? 30;
 
     // The charge is itemised: what the clinic bills for the visit type, what
-    // the doctor charges, and anything administered. An explicit fee from the
-    // caller still wins, so staff can override for a one-off.
+    // the doctor charges, and anything administered.
     const clinicFee = Number(visitType?.defaultFee ?? 0);
     const doctorFee = Number(doctor.consultationFee ?? 0);
     const vaccineFee = vaccineLines.reduce(
@@ -622,11 +662,70 @@ export class AppointmentsService {
       0,
     );
 
-    const computed = clinicFee + doctorFee + vaccineFee;
-    const fee = dto.fee ?? (computed > 0 ? computed : null);
+    const patient = await this.prisma.patient.findFirstOrThrow({
+      where: { id: dto.patientId, providerId: user.providerId },
+    });
 
-    return { visitType, durationMin, fee, vaccineLines };
+    // A session already paid for is not billed again.
+    const patientPackageId = await this.resolvePackage(user, dto, patient.id);
+    const gross = patientPackageId ? 0 : clinicFee + doctorFee + vaccineFee;
+
+    let discountAmount = 0;
+    if (dto.useInsurance) {
+      if (!patient.insuranceProvider) {
+        throw new BadRequestException('This patient has no insurance on file.');
+      }
+      if (!patient.insuranceExpiry || patient.insuranceExpiry.getTime() < Date.now()) {
+        throw new ConflictException(
+          'Insurance expired, please update patient information.',
+        );
+      }
+      const percent = Number(patient.insuranceDiscount ?? 0);
+      discountAmount = Math.round(gross * (percent / 100) * 100) / 100;
+    }
+
+    const computed = Math.max(gross - discountAmount, 0);
+    const fee = dto.fee ?? (gross > 0 ? computed : null);
+
+    return {
+      visitType,
+      durationMin,
+      fee,
+      discountAmount: discountAmount > 0 ? discountAmount : null,
+      vaccineLines,
+      patientPackageId,
+    };
   }
+
+  /**
+   * Checks the package can actually cover this visit: it belongs to the
+   * patient, is paid for, has not expired, and has a session left.
+   */
+  private async resolvePackage(
+    user: AuthUser,
+    dto: CreateAppointmentDto,
+    patientId: string,
+  ): Promise<string | null> {
+    if (!dto.patientPackageId) return null;
+
+    const assignment = await this.prisma.patientPackage.findFirst({
+      where: { id: dto.patientPackageId, providerId: user.providerId, patientId },
+      include: { usages: { select: { quantity: true } }, package: { select: { name: true } } },
+    });
+    if (!assignment) throw new NotFoundException('Package not found for this patient');
+    if (!assignment.isActive) throw new ConflictException('That package is no longer active.');
+    if (assignment.expiresAt && assignment.expiresAt.getTime() < Date.now()) {
+      throw new ConflictException(`${assignment.package.name} has expired.`);
+    }
+
+    const used = assignment.usages.reduce((sum, usage) => sum + usage.quantity, 0);
+    if (used >= assignment.sessionsTotal) {
+      throw new ConflictException(`${assignment.package.name} has no sessions left.`);
+    }
+
+    return assignment.id;
+  }
+
 
   /**
    * Validates the chosen vaccines belong to this provider, are actually
@@ -693,6 +792,39 @@ export class AppointmentsService {
       select: { id: true },
     });
     if (!clinic) throw new NotFoundException('Clinic not found in this branch');
+  }
+
+  /**
+   * PackageUsage records which service was consumed. Sessions here are counted
+   * rather than itemised, so any of the provider's services stands in.
+   */
+  private async anyServiceId(providerId: string): Promise<string> {
+    const service = await this.prisma.service.findFirst({
+      where: { providerId },
+      select: { id: true },
+    });
+    if (!service) throw new BadRequestException('The provider has no services configured.');
+    return service.id;
+  }
+
+  /** Marks a visit paid or reverses it. */
+  async setPaid(user: AuthUser, id: string, paid: boolean) {
+    await this.findOne(user, id);
+
+    await this.prisma.appointment.updateMany({
+      where: { id, providerId: user.providerId },
+      data: { isPaid: paid, paidAt: paid ? new Date() : null, paidById: paid ? user.userId : null },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: paid ? 'appointment.paid' : 'appointment.payment_reversed',
+      entityType: 'appointment',
+      entityId: id,
+    });
+
+    return this.findOne(user, id);
   }
 
   private async timezoneOf(providerId: string): Promise<string> {

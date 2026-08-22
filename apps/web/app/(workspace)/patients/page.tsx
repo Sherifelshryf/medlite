@@ -8,6 +8,7 @@ import type { AuthUser, Paged, PatientSummary } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatusPill } from '@/components/ui';
 import { PatientSearch } from './patient-search';
+import { InsuranceControls, RemoveDocumentButton } from './insurance-controls';
 import { RemovePatient } from './remove-patient';
 import { UploadDocument } from './upload-document';
 
@@ -208,6 +209,19 @@ export default async function PatientsPage({
                 noInsurance: t.noInsurance,
                 uploadCard: t.uploadCard,
                 canUpload: canEdit,
+                canEdit,
+                discount: t.insuranceDiscount,
+                removeFile: t.removeInsurance,
+                insuranceControls: {
+                  update: t.updateInsurance,
+                  remove: t.removeInsurance,
+                  insurance: t.insurance,
+                  expiry: t.insuranceExpiry,
+                  discount: t.insuranceDiscount,
+                  save: t.save,
+                  cancel: t.cancel2,
+                  selectOne: t.selectOne,
+                },
               }}
             />
 
@@ -291,6 +305,19 @@ function InsurancePanel({
     noInsurance: string;
     uploadCard: string;
     canUpload: boolean;
+    canEdit: boolean;
+    discount: string;
+    removeFile: string;
+    insuranceControls: {
+      update: string;
+      remove: string;
+      insurance: string;
+      expiry: string;
+      discount: string;
+      save: string;
+      cancel: string;
+      selectOne: string;
+    };
   };
 }) {
   const cards = patient.documents.filter((doc) => doc.kind === 'INSURANCE_CARD');
@@ -319,7 +346,24 @@ function InsurancePanel({
         }
       />
 
-      <div className="p-5">
+      <div className="space-y-4 p-5">
+        {patient.insuranceProvider && patient.insuranceDiscount && (
+          <p className="text-sm">
+            <span className="text-muted">{labels.discount}: </span>
+            <span className="font-bold">{Number(patient.insuranceDiscount)}%</span>
+          </p>
+        )}
+
+        {labels.canEdit && (
+          <InsuranceControls
+            patientId={patient.id}
+            provider={patient.insuranceProvider}
+            expiry={patient.insuranceExpiry}
+            discount={patient.insuranceDiscount}
+            labels={labels.insuranceControls}
+          />
+        )}
+
         {patient.documents.length === 0 ? (
           <div className="space-y-3">
             <p className="text-sm text-muted">{labels.noDocuments}</p>
@@ -330,7 +374,16 @@ function InsurancePanel({
         ) : (
           <div className="space-y-3">
             {cards.map((doc) => (
-              <DocumentCard key={doc.id} patientId={patient.id} doc={doc} label={labels.viewCard} />
+              <div key={doc.id} className="space-y-1.5">
+                <DocumentCard patientId={patient.id} doc={doc} label={labels.viewCard} />
+                {labels.canEdit && (
+                  <RemoveDocumentButton
+                    patientId={patient.id}
+                    documentId={doc.id}
+                    label={labels.removeFile}
+                  />
+                )}
+              </div>
             ))}
             {others.length > 0 && (
               <ul className="space-y-1.5 border-t border-line pt-3">

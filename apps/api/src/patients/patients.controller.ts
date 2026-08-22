@@ -64,6 +64,13 @@ export class PatientsController {
     return this.patients.restore(user, id);
   }
 
+  /** Clears the insurer, its expiry, and its discount in one step. */
+  @Post(':id/insurance/clear')
+  @RequirePermissions('patient:update')
+  clearInsurance(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.patients.clearInsurance(user, id);
+  }
+
   @Patch(':id')
   @RequirePermissions('patient:update')
   update(

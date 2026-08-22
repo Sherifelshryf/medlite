@@ -73,13 +73,21 @@ interface ProviderSpec {
     gender?: string;
     chronic?: string;
     insurance?: string;
+    discount?: number;
   }[];
   inventory: {
     category: string;
     isVaccine?: boolean;
     items: { name: string; unit: string; qty: number; location: string; sku: string; price?: number }[];
   }[];
-  packages: { name: string; price: number; validityDays: number; items: { service: string; qty: number }[] }[];
+  packages: {
+    name: string;
+    price: number;
+    validityDays: number;
+    sessions: number;
+    clinic?: string;
+    items: { service: string; qty: number }[];
+  }[];
 }
 
 const SPECS: ProviderSpec[] = [
@@ -111,10 +119,10 @@ const SPECS: ProviderSpec[] = [
       { name: 'General checkup', fee: 350 },
     ],
     patients: [
-      { name: 'Mariam Hassan', nameAr: 'مريم حسن', mobile: '01012458821', age: 34, gender: 'Female', insurance: 'Med-Right Egypt' },
+      { name: 'Mariam Hassan', nameAr: 'مريم حسن', mobile: '01012458821', age: 34, gender: 'Female', insurance: 'Med-Right Egypt', discount: 30 },
       { name: 'Omar Khaled', nameAr: 'عمر خالد', mobile: '01075549012', age: 42, gender: 'Male', chronic: 'Hypertension' },
-      { name: 'Nour Adel', nameAr: 'نور عادل', mobile: '01234567789', age: 27, gender: 'Female', insurance: 'Bupa Egypt' },
-      { name: 'Youssef Samir', nameAr: 'يوسف سمير', mobile: '01108112223', age: 8, gender: 'Male', insurance: 'Med-Right Egypt' },
+      { name: 'Nour Adel', nameAr: 'نور عادل', mobile: '01234567789', age: 27, gender: 'Female', insurance: 'Bupa Egypt', discount: 20 },
+      { name: 'Youssef Samir', nameAr: 'يوسف سمير', mobile: '01108112223', age: 8, gender: 'Male', insurance: 'Med-Right Egypt', discount: 30 },
       { name: 'Salma Magdy', nameAr: 'سلمى مجدي', mobile: '01099887766', age: 31, gender: 'Female', chronic: 'Asthma' },
     ],
     inventory: [
@@ -142,7 +150,17 @@ const SPECS: ProviderSpec[] = [
         name: 'Glow recovery plan',
         price: 4500,
         validityDays: 180,
+        sessions: 6,
+        clinic: 'Dermatology',
         items: [{ service: 'Laser session', qty: 6 }, { service: 'Skin assessment', qty: 2 }],
+      },
+      {
+        name: 'Family wellness check',
+        price: 1800,
+        validityDays: 365,
+        sessions: 4,
+        clinic: 'General practice',
+        items: [{ service: 'General checkup', qty: 4 }],
       },
     ],
   },
@@ -172,10 +190,10 @@ const SPECS: ProviderSpec[] = [
       { name: 'Physiotherapy session', fee: 350 },
     ],
     patients: [
-      { name: 'Heba Mostafa', nameAr: 'هبة مصطفى', mobile: '01001234567', age: 45, gender: 'Female', chronic: 'Type 2 diabetes', insurance: 'Misr Insurance' },
+      { name: 'Heba Mostafa', nameAr: 'هبة مصطفى', mobile: '01001234567', age: 45, gender: 'Female', chronic: 'Type 2 diabetes', insurance: 'Misr Insurance', discount: 25 },
       { name: 'Tarek Abdel Aziz', nameAr: 'طارق عبد العزيز', mobile: '01229876543', age: 52, gender: 'Male' },
-      { name: 'Aya Kamal', nameAr: 'آية كمال', mobile: '01126677889', age: 29, gender: 'Female', insurance: 'AXA Egypt' },
-      { name: 'Mostafa Ibrahim', nameAr: 'مصطفى إبراهيم', mobile: '01098765432', age: 37, gender: 'Male', insurance: 'MetLife Egypt' },
+      { name: 'Aya Kamal', nameAr: 'آية كمال', mobile: '01126677889', age: 29, gender: 'Female', insurance: 'AXA Egypt', discount: 15 },
+      { name: 'Mostafa Ibrahim', nameAr: 'مصطفى إبراهيم', mobile: '01098765432', age: 37, gender: 'Male', insurance: 'MetLife Egypt', discount: 40 },
     ],
     inventory: [
       {
@@ -199,7 +217,17 @@ const SPECS: ProviderSpec[] = [
         name: 'Dental care plan',
         price: 3200,
         validityDays: 365,
+        sessions: 4,
+        clinic: 'Dentistry',
         items: [{ service: 'Dental cleaning', qty: 4 }],
+      },
+      {
+        name: 'Physiotherapy course',
+        price: 2800,
+        validityDays: 120,
+        sessions: 8,
+        clinic: 'Orthopedics',
+        items: [{ service: 'Physiotherapy session', qty: 8 }],
       },
     ],
   },
@@ -417,12 +445,19 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   for (const p of spec.packages) {
     const pkg = await prisma.package.upsert({
       where: { providerId_name: { providerId: provider.id, name: p.name } },
-      update: { price: p.price, validityDays: p.validityDays },
+      update: {
+        price: p.price,
+        validityDays: p.validityDays,
+        sessionCount: p.sessions,
+        clinicId: p.clinic ? (clinicIds.get(p.clinic) ?? null) : null,
+      },
       create: {
         providerId: provider.id,
         name: p.name,
         price: p.price,
         validityDays: p.validityDays,
+        sessionCount: p.sessions,
+        clinicId: p.clinic ? (clinicIds.get(p.clinic) ?? null) : null,
       },
     });
     for (const item of p.items) {
@@ -452,6 +487,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
         gender: p.gender ?? null,
         chronicConditions: p.chronic ?? null,
         insuranceProvider: p.insurance ?? null,
+        insuranceDiscount: p.discount ?? null,
       },
       create: {
         providerId: provider.id,
@@ -463,8 +499,9 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
         gender: p.gender ?? null,
         chronicConditions: p.chronic ?? null,
         insuranceProvider: p.insurance ?? null,
+        insuranceDiscount: p.discount ?? null,
         insuranceExpiry: p.insurance
-          ? new Date(Date.now() + (index % 3 === 0 ? 20 : 200) * 86_400_000)
+          ? new Date(Date.now() + (index % 3 === 0 ? 25 : 200) * 86_400_000)
           : null,
         referredByDoctorId: index % 2 === 0 ? (doctorIds[0] ?? null) : null,
       },
@@ -505,7 +542,14 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
 
   // A spread of appointments around today so the dashboard and reports have
   // something real to aggregate.
-  const clinicList = [...new Set(clinicIds.values())];
+  // Only clinics in the branch the appointment is booked under: pairing a
+  // clinic with a different branch breaks the rule the API enforces on real
+  // bookings, and makes per-clinic views nonsense.
+  const branchClinics = await prisma.clinic.findMany({
+    where: { providerId: provider.id, branchId: firstBranch.id },
+    select: { id: true },
+  });
+  const clinicList = branchClinics.map((c) => c.id);
   await prisma.appointment.deleteMany({ where: { providerId: provider.id } });
 
   const statuses = ['DONE', 'DONE', 'IN_CLINIC', 'WAITING', 'SCHEDULED', 'CANCELLED'] as const;

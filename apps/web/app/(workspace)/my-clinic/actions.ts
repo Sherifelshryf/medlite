@@ -49,11 +49,16 @@ export async function completeVisitAction(_prev: Result | null, form: FormData):
   }
 
   try {
+    const notes = String(form.get('notes') ?? '').trim();
+    const medication = String(form.get('medication') ?? '').trim();
+
     await api(`/appointments/${id}/complete`, {
       method: 'POST',
       body: JSON.stringify({
-        notes: String(form.get('notes') ?? ''),
-        medication: String(form.get('medication') ?? ''),
+        // Only send what was written: an empty box means "unchanged", not
+        // "erase what is already on the record".
+        ...(notes ? { notes } : {}),
+        ...(medication ? { medication } : {}),
         ...(items.length ? { items } : {}),
       }),
     });

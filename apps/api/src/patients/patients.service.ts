@@ -108,10 +108,16 @@ export class PatientsService {
    * the form is not the only way in.
    */
   private assertInsuranceComplete(insurer?: string | null, expiry?: string | null): void {
-    if (insurer && !expiry) {
+    if (!insurer) return;
+    if (!expiry) {
       throw new BadRequestException(
         'An insurance expiry date is required when an insurer is recorded.',
       );
+    }
+    // Cover that has already lapsed cannot be recorded as current: it would
+    // read as valid at the desk and quietly fail at billing.
+    if (new Date(expiry).getTime() < Date.now()) {
+      throw new BadRequestException('That insurance has already expired. Enter current cover.');
     }
   }
 
@@ -145,6 +151,7 @@ export class PatientsService {
         referredByDoctorId: dto.referredByDoctorId ?? null,
         insuranceProvider: dto.insuranceProvider ?? null,
         insuranceExpiry: dto.insuranceExpiry ? new Date(dto.insuranceExpiry) : null,
+        insuranceDiscount: dto.insuranceDiscount ?? null,
         notes: dto.notes ?? null,
         chronicConditions: dto.chronicConditions ?? null,
       },
@@ -187,6 +194,7 @@ export class PatientsService {
         ...(dto.referredByDoctorId !== undefined && { referredByDoctorId: dto.referredByDoctorId }),
         ...(dto.insuranceProvider !== undefined && { insuranceProvider: dto.insuranceProvider }),
         ...(dto.insuranceExpiry !== undefined && { insuranceExpiry: new Date(dto.insuranceExpiry) }),
+        ...(dto.insuranceDiscount !== undefined && { insuranceDiscount: dto.insuranceDiscount }),
         ...(dto.notes !== undefined && { notes: dto.notes }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
       },
@@ -209,6 +217,25 @@ export class PatientsService {
    * ledger all reference the patient; erasing the row would take the clinic's
    * history with it. The record stops appearing in search and booking.
    */
+  async clearInsurance(user: AuthUser, id: string) {
+    await this.findOne(user, id);
+
+    await this.prisma.patient.updateMany({
+      where: { id, providerId: user.providerId },
+      data: { insuranceProvider: null, insuranceExpiry: null, insuranceDiscount: null },
+    });
+
+    await this.audit.record({
+      providerId: user.providerId,
+      actorUserId: user.userId,
+      action: 'patient.insurance_cleared',
+      entityType: 'patient',
+      entityId: id,
+    });
+
+    return this.findOne(user, id);
+  }
+
   async remove(user: AuthUser, id: string) {
     const patient = await this.findOne(user, id);
 
