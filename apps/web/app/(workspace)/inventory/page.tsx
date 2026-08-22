@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { getMe, getReference } from '@/lib/format';
+import { formatDateTime, getMe, getReference, getTimezone } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
 import type { AuthUser, InventoryCategory, InventoryItem, InventoryUsageRow } from '@/lib/types';
@@ -25,6 +25,7 @@ export default async function InventoryPage({
   const params = await searchParams;
   const locale = await readLocale();
   const t = dict(locale);
+  const timeZone = await getTimezone();
 
   const query = new URLSearchParams();
   if (params.q) query.set('q', params.q);
@@ -263,7 +264,11 @@ export default async function InventoryPage({
                           {t.balanceAfter} {Number(row.balanceAfter)}
                         </span>
                       </div>
-                      <p className="mono mt-0.5 text-faint">{row.recordedAt.slice(0, 16).replace('T', ' ')}</p>
+                      {/* Formatted, not sliced: a raw ISO string is UTC and
+                          24-hour, neither of which is what staff read. */}
+                      <p className="mono mt-0.5 text-faint">
+                        {formatDateTime(row.recordedAt, timeZone, locale)}
+                      </p>
                     </li>
                   ))}
                 </ul>

@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-08-21
+Last updated: 2026-08-22
 
 ## Where the project actually stands
 
@@ -77,3 +77,14 @@ API calls. It has been left running deliberately; nothing depends on it.
 | Reschedule is its own endpoint, not part of update | Moving an appointment must re-run availability checks; a general field update must not. |
 | Paginated lists are not wrapped in a transaction | Prisma resolves relation includes in parallel on the transaction's single connection, which pg 9 removes. A list and its count do not need one snapshot. |
 | Permissions global, roles per-provider | The vocabulary is universal; only the assignment differs per tenant. |
+
+## Known leftovers
+
+- `https://teamorion.tech/nabta/` still serves the original clickable mockup
+  from a superseded session. It is unrelated to the running application and can
+  be removed by deleting the `location /nabta/` block from
+  `/etc/nginx/sites-available/teamorion` and reloading Nginx.
+- The server directory, the Docker Compose project, and the database keep the
+  name `nabta`. Renaming the Compose project would create new empty volumes and
+  the data would disappear with them; a rename needs a volume migration, not a
+  find and replace.

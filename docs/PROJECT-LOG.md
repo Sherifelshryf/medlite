@@ -56,7 +56,12 @@ The following areas are explicitly out of scope unless provider configuration in
 
 The Phase 1 scaffold was copied to `/root/nabta-provider` on the Ubuntu server. The existing `/root/clinic-saas` automation stack was inspected and left unchanged. Project permissions were restricted to owner-write and world-read/execute as appropriate.
 
-The interactive prototype is running over HTTPS at `https://teamorion.tech/nabta/`. It is served through a dedicated Nginx location while preserving the existing `teamorion.tech` and N8N sites. The isolated port-3001 preview remains configured locally on the server, but the public route should use HTTPS. This serves the Phase 0 prototype only; PostgreSQL, Redis, the Next.js application, and the NestJS API are deliberately not started because `.env` must contain unique production secrets before they can be safely launched. The server has Node.js 22 and Nginx available; pnpm still needs to be enabled/installed before server-side builds can run. Production deployment should occur only after Phase 2 security controls, migrations, backups, and deployment secrets are reviewed.
+**Superseded.** The paragraph below describes the original clickable prototype.
+The working application now runs at `https://teamorion.tech/app/` under the
+`medlite-api` and `medlite-web` services. The old prototype at
+`https://teamorion.tech/nabta/` is a leftover and can be removed.
+
+The interactive prototype was running over HTTPS at `https://teamorion.tech/nabta/`. It is served through a dedicated Nginx location while preserving the existing `teamorion.tech` and N8N sites. The isolated port-3001 preview remains configured locally on the server, but the public route should use HTTPS. This serves the Phase 0 prototype only; PostgreSQL, Redis, the Next.js application, and the NestJS API are deliberately not started because `.env` must contain unique production secrets before they can be safely launched. The server has Node.js 22 and Nginx available; pnpm still needs to be enabled/installed before server-side builds can run. Production deployment should occur only after Phase 2 security controls, migrations, backups, and deployment secrets are reviewed.
 
 ## Phase 2 delivery (2026-08-18)
 
