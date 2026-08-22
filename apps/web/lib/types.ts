@@ -19,7 +19,6 @@ export interface PatientSummary {
   fullName: string;
   fullNameAr: string | null;
   gender: string | null;
-  nationalId: string | null;
   chronicConditions: string | null;
   mobile: string;
   ageYears: number | null;
@@ -53,6 +52,7 @@ export interface Appointment {
   insuranceProvider: string | null;
   patient: Pick<PatientSummary, 'id' | 'code' | 'fullName' | 'mobile' | 'insuranceProvider'>;
   doctor: { id: string; fullName: string; specialty: string | null };
+  referredBy: { id: string; fullName: string; specialty: string | null } | null;
   clinic: Named;
   branch: Named;
   visitType: Named | null;

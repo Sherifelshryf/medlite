@@ -252,12 +252,13 @@ model Doctor {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  provider     Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  user         User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
-  clinic       Clinic?          @relation(fields: [clinicId], references: [id], onDelete: SetNull)
-  schedules    DoctorSchedule[]
-  appointments Appointment[]
-  referrals    Patient[]        @relation("PatientReferredByDoctor")
+  provider       Provider         @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  user           User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  clinic         Clinic?          @relation(fields: [clinicId], references: [id], onDelete: SetNull)
+  schedules      DoctorSchedule[]
+  appointments   Appointment[]
+  referrals      Patient[]        @relation("PatientReferredByDoctor")
+  referredVisits Appointment[]    @relation("AppointmentReferrer")
 
   @@index([providerId])
   @@index([clinicId])
@@ -312,7 +313,6 @@ model Patient {
   notes              String?
   /// National / residency identifier. Optional: providers outside the Gulf
   /// may not collect one.
-  nationalId         String?
   bloodType          String?
   /// Free-text lists rather than coded terminologies. Coding these properly
   /// means SNOMED/ICD, which is a separate decision, not a schema default.
@@ -444,34 +444,37 @@ enum AppointmentStatus {
 }
 
 model Appointment {
-  id                String            @id @default(uuid()) @db.Uuid
-  providerId        String            @db.Uuid
-  patientId         String            @db.Uuid
-  branchId          String            @db.Uuid
-  clinicId          String            @db.Uuid
-  doctorId          String            @db.Uuid
-  visitTypeId       String?           @db.Uuid
-  scheduledAt       DateTime
-  durationMin       Int               @default(30)
-  status            AppointmentStatus @default(SCHEDULED)
-  priority          TriagePriority    @default(ROUTINE)
-  deliveryMode      DeliveryMode      @default(IN_PERSON)
-  fee               Decimal?          @db.Decimal(10, 2)
-  medication        String?
-  vaccination       String?
-  insuranceProvider String?
-  insuranceExpiry   DateTime?         @db.Date
-  notes             String?
-  customFields      Json              @default("{}")
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  id                 String            @id @default(uuid()) @db.Uuid
+  providerId         String            @db.Uuid
+  patientId          String            @db.Uuid
+  branchId           String            @db.Uuid
+  clinicId           String            @db.Uuid
+  doctorId           String            @db.Uuid
+  visitTypeId        String?           @db.Uuid
+  scheduledAt        DateTime
+  durationMin        Int               @default(30)
+  status             AppointmentStatus @default(SCHEDULED)
+  priority           TriagePriority    @default(ROUTINE)
+  deliveryMode       DeliveryMode      @default(IN_PERSON)
+  fee                Decimal?          @db.Decimal(10, 2)
+  medication         String?
+  vaccination        String?
+  insuranceProvider  String?
+  insuranceExpiry    DateTime?         @db.Date
+  notes              String?
+  /// Set when the visit arrived through a referral from another doctor.
+  referredByDoctorId String?           @db.Uuid
+  customFields       Json              @default("{}")
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
-  provider  Provider   @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  patient   Patient    @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  branch    Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  clinic    Clinic     @relation(fields: [clinicId], references: [id], onDelete: Restrict)
-  doctor    Doctor     @relation(fields: [doctorId], references: [id], onDelete: Restrict)
-  visitType VisitType? @relation(fields: [visitTypeId], references: [id], onDelete: SetNull)
+  provider   Provider   @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  patient    Patient    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  clinic     Clinic     @relation(fields: [clinicId], references: [id], onDelete: Restrict)
+  doctor     Doctor     @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  visitType  VisitType? @relation(fields: [visitTypeId], references: [id], onDelete: SetNull)
+  referredBy Doctor?    @relation("AppointmentReferrer", fields: [referredByDoctorId], references: [id], onDelete: SetNull)
 
   statusHistory   AppointmentStatusHistory[]
   packageUsages   PackageUsage[]

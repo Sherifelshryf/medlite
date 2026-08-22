@@ -731,26 +731,36 @@ describe('Vaccination pricing and stock (e2e)', () => {
   });
 
   it('refuses more doses than are on the shelf, and takes none', async () => {
-    // The scarcest vaccine, so a plausible quantity can still exceed stock.
-    const scarce = await prisma.inventoryItem.findFirstOrThrow({
-      where: { providerId, category: { isVaccine: true }, unitPrice: { not: null } },
-      orderBy: { quantity: 'asc' },
+    // The suite creates its own nearly-empty item: demo stock is changed
+    // through the interface, so a test that depends on its level is a test
+    // that fails for reasons unrelated to the rule it covers.
+    const category = await prisma.inventoryCategory.findFirstOrThrow({
+      where: { providerId, isVaccine: true },
     });
-    const before = Number(scarce.quantity);
-    const asking = Math.min(10, before + 1);
+    const scarce = await prisma.inventoryItem.create({
+      data: {
+        providerId,
+        categoryId: category.id,
+        name: `Scarce vaccine ${Date.now()}`,
+        unit: 'dose',
+        quantity: 1,
+        unitPrice: 100,
+      },
+    });
 
     const res = await book({
       visitTypeId: vaccineVisitTypeId,
       scheduledAt: slotAt(4),
-      vaccines: [{ itemId: scarce.id, quantity: asking }],
+      vaccines: [{ itemId: scarce.id, quantity: 2 }],
     }).expect(409);
 
     expect(res.body.message).toMatch(/stock/i);
 
-    const after = Number(
-      (await prisma.inventoryItem.findUniqueOrThrow({ where: { id: scarce.id } })).quantity,
-    );
-    expect(after).toBe(before);
+    const after = await prisma.inventoryItem.findUniqueOrThrow({ where: { id: scarce.id } });
+    expect(Number(after.quantity)).toBe(1);
+
+    await prisma.inventoryUsage.deleteMany({ where: { itemId: scarce.id } });
+    await prisma.inventoryItem.delete({ where: { id: scarce.id } });
   });
 
   it("refuses another provider's stock item", async () => {

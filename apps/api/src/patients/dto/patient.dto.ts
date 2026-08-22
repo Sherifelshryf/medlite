@@ -53,9 +53,6 @@ export class CreatePatientDto {
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string;
 
-  @IsOptional() @IsString() @MaxLength(40)
-  nationalId?: string;
-
   @IsOptional() @IsString() @MaxLength(500)
   chronicConditions?: string;
 }

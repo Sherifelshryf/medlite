@@ -22,6 +22,7 @@ import type {
 const LIST_INCLUDE = {
   patient: { select: { id: true, code: true, fullName: true, mobile: true, insuranceProvider: true } },
   doctor: { select: { id: true, fullName: true, specialty: true } },
+  referredBy: { select: { id: true, fullName: true, specialty: true } },
   clinic: { select: { id: true, name: true } },
   branch: { select: { id: true, name: true } },
   visitType: { select: { id: true, name: true } },
@@ -160,6 +161,7 @@ export class AppointmentsService {
           insuranceProvider: dto.insuranceProvider ?? null,
           insuranceExpiry: dto.insuranceExpiry ? new Date(dto.insuranceExpiry) : null,
           notes: dto.notes ?? null,
+          referredByDoctorId: dto.referredByDoctorId ?? null,
         },
         select: { id: true },
       });
@@ -587,6 +589,11 @@ export class AppointmentsService {
     await this.assertOwned(user, 'patient', dto.patientId, 'Patient');
     await this.assertOwned(user, 'branch', dto.branchId, 'Branch');
     await this.assertClinicInBranch(user, dto.clinicId, dto.branchId);
+
+    // A referrer has to be one of this provider's own doctors.
+    if (dto.referredByDoctorId) {
+      await this.assertOwned(user, 'doctor', dto.referredByDoctorId, 'Referring doctor');
+    }
 
     const doctor = await this.prisma.doctor.findFirst({
       where: { id: dto.doctorId, providerId: user.providerId },

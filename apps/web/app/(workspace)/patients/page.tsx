@@ -164,10 +164,9 @@ export default async function PatientsPage({
                   </p>
                 )}
 
-                <div className="grid gap-3 sm:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <Fact label={t.gender} value={selected.gender ?? '—'} />
                   <Fact label={t.age} value={selected.ageYears ? String(selected.ageYears) : '—'} />
-                  <Fact label={t.nationalId} value={selected.nationalId ?? '—'} />
                   <Fact
                     label={t.appointments}
                     value={String(selected.appointments.length)}

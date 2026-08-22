@@ -20,6 +20,7 @@ interface Labels {
   insurance: string;
   cancelAppointment: string;
   patient: string;
+  referredBy: string;
 }
 
 export function DetailPanel({
@@ -60,6 +61,9 @@ export function DetailPanel({
 
   const rows = [
     { label: labels.doctor, value: appointment.doctor.fullName },
+    ...(appointment.referredBy
+      ? [{ label: labels.referredBy, value: appointment.referredBy.fullName }]
+      : []),
     { label: labels.clinic, value: `${appointment.clinic.name} · ${appointment.branch.name}` },
     { label: labels.visitType, value: appointment.visitType?.name ?? '—' },
     { label: labels.date, value: when },

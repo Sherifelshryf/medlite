@@ -110,7 +110,7 @@ export async function registerPatientAction(
   }
 
   const body: Record<string, unknown> = { fullName, mobile };
-  for (const key of ['fullNameAr', 'gender', 'nationalId', 'chronicConditions'] as const) {
+  for (const key of ['fullNameAr', 'gender', 'chronicConditions'] as const) {
     const found = value(key);
     if (found) body[key] = found;
   }

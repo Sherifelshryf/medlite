@@ -33,7 +33,6 @@ export class PatientsService {
               { fullNameAr: { contains: q } },
               { mobile: { contains: q } },
               { code: { contains: q, mode: 'insensitive' as const } },
-              { nationalId: { contains: q, mode: 'insensitive' as const } },
             ],
           }
         : {}),
@@ -147,7 +146,6 @@ export class PatientsService {
         insuranceProvider: dto.insuranceProvider ?? null,
         insuranceExpiry: dto.insuranceExpiry ? new Date(dto.insuranceExpiry) : null,
         notes: dto.notes ?? null,
-        nationalId: dto.nationalId ?? null,
         chronicConditions: dto.chronicConditions ?? null,
       },
     });
@@ -179,7 +177,6 @@ export class PatientsService {
       data: {
         ...(dto.fullName !== undefined && { fullName: dto.fullName }),
         ...(dto.fullNameAr !== undefined && { fullNameAr: dto.fullNameAr }),
-        ...(dto.nationalId !== undefined && { nationalId: dto.nationalId }),
         ...(dto.chronicConditions !== undefined && { chronicConditions: dto.chronicConditions }),
         ...(dto.mobile !== undefined && { mobile: dto.mobile }),
         ...(dto.ageYears !== undefined && { ageYears: dto.ageYears }),

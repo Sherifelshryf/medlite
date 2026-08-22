@@ -19,7 +19,6 @@ export default async function RegisterPatientPage() {
           fullNameAr: t.fullNameAr,
           gender: t.gender,
           dateOfBirth: t.dateOfBirth,
-          nationalId: t.nationalId,
           mobile: t.mobile,
           chronicConditions: t.chronicConditions,
           insurance: t.insurance,
@@ -31,6 +30,7 @@ export default async function RegisterPatientPage() {
           male: t.male,
           other: t.other,
           selectOne: t.selectOne,
+          submit: t.completeIntake,
         }}
       />
     </main>

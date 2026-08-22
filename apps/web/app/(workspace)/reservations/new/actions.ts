@@ -76,6 +76,7 @@ export async function createAppointmentAction(
     'notes',
     'priority',
     'deliveryMode',
+    'referredByDoctorId',
   ] as const) {
     const found = value(field);
     if (found) body[field] = found;

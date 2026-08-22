@@ -58,6 +58,28 @@ export default async function NewAppointmentPage() {
             insurance: t.insurance,
             insuranceExpiry: t.insuranceExpiry,
             notes: t.chiefComplaint,
+            referred: t.referred,
+            referredHint: t.referredHint,
+            referringDoctor: t.referringDoctor,
+            selectDoctor: t.selectDoctor,
+            intake: {
+              fullName: t.fullNameEn,
+              fullNameAr: t.fullNameAr,
+              gender: t.gender,
+              dateOfBirth: t.dateOfBirth,
+              mobile: t.mobile,
+              chronicConditions: t.chronicConditions,
+              insurance: t.insurance,
+              insuranceExpiry: t.insuranceExpiry,
+              insuranceCard: t.insuranceCard,
+              insuranceHint: t.insuranceHint,
+              female: t.female,
+              male: t.male,
+              other: t.other,
+              selectOne: t.selectOne,
+              noInsurance: t.noInsurance,
+              submit: t.addPatient,
+            },
           }}
         />
       </main>

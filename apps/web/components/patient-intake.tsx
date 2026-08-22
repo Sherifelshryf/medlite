@@ -12,7 +12,6 @@ export interface IntakeLabels {
   fullNameAr: string;
   gender: string;
   dateOfBirth: string;
-  nationalId: string;
   mobile: string;
   chronicConditions: string;
   insurance: string;
@@ -24,6 +23,7 @@ export interface IntakeLabels {
   other: string;
   selectOne: string;
   noInsurance: string;
+  submit: string;
 }
 
 const field =
@@ -40,13 +40,7 @@ const INSURERS = [
   'GIG Egypt',
 ];
 
-export function PatientIntakeFields({
-  labels,
-  compact = false,
-}: {
-  labels: IntakeLabels;
-  compact?: boolean;
-}) {
+export function PatientIntakeFields({ labels }: { labels: IntakeLabels }) {
   // Cover that cannot be dated or evidenced cannot be checked at the desk, so
   // choosing an insurer makes both the expiry and the card mandatory.
   const [insurer, setInsurer] = useState('');
@@ -81,26 +75,13 @@ export function PatientIntakeFields({
         </Labelled>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Labelled label={labels.nationalId}>
-          <input
-            name="nationalId"
-            inputMode="numeric"
-            maxLength={14}
-            placeholder="14-digit national ID"
-            className={field}
-          />
-        </Labelled>
-        <Labelled label={labels.mobile} required>
-          <input name="mobile" required placeholder="01X XXXX XXXX" className={field} />
-        </Labelled>
-      </div>
+      <Labelled label={labels.mobile} required>
+        <input name="mobile" required placeholder="01X XXXX XXXX" className={field} />
+      </Labelled>
 
-      {!compact && (
-        <Labelled label={labels.chronicConditions}>
-          <input name="chronicConditions" placeholder="e.g. Hypertension, Asthma" className={field} />
-        </Labelled>
-      )}
+      <Labelled label={labels.chronicConditions}>
+        <input name="chronicConditions" placeholder="e.g. Hypertension, Asthma" className={field} />
+      </Labelled>
 
       <div className="rounded-lg border border-line bg-subtle p-4">
         <Labelled label={labels.insurance}>

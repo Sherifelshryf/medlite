@@ -67,6 +67,10 @@ export class CreateAppointmentDto {
   @IsOptional() @IsEnum(DeliveryMode)
   deliveryMode?: DeliveryMode;
 
+  /** The doctor who referred this visit, when it came through a referral. */
+  @IsOptional() @IsUUID()
+  referredByDoctorId?: string;
+
   /**
    * Vaccines to administer at this visit, drawn from inventory. Each is
    * charged at its unit price and deducted from stock.

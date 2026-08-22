@@ -192,6 +192,7 @@ export default async function ReservationsPage({
             insurance: t.insurance,
             cancelAppointment: t.cancelAppointment,
             patient: t.patient,
+            referredBy: t.referredBy,
           }}
         />
       </div>
