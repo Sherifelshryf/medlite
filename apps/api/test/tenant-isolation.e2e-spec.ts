@@ -942,6 +942,38 @@ describe('Packages, payment and insurance (e2e)', () => {
       expect(spent.appointment.doctor.fullName).toEqual(expect.any(String));
     });
 
+    /**
+     * Every optional field the booking screen can submit, in one payload. The
+     * screen has twice lost a field between the form and the request — the
+     * appointment saves, so nothing looks wrong until the thing that field
+     * controlled quietly stops happening.
+     */
+    it('keeps every optional field a booking can carry', async () => {
+      const referrer = await prisma.doctor.findFirstOrThrow({
+        where: { providerId, isActive: true },
+        select: { id: true },
+      });
+
+      const res = await book(secretaryToken, {
+        scheduledAt: slotAt(9),
+        patientPackageId: assignmentId,
+        referredByDoctorId: referrer.id,
+        notes: 'Brought in by her daughter.',
+        priority: 'URGENT',
+        deliveryMode: 'IN_PERSON',
+      }).expect(201);
+      created.push(res.body.id);
+
+      expect(res.body.patientPackage?.id).toBe(assignmentId);
+      expect(res.body.referredBy?.id).toBe(referrer.id);
+      expect(res.body.notes).toBe('Brought in by her daughter.');
+      expect(res.body.priority).toBe('URGENT');
+      expect(res.body.deliveryMode).toBe('IN_PERSON');
+      // Carrying the package is what makes it free and already settled.
+      expect(res.body.fee).toBeNull();
+      expect(res.body.isPaid).toBe(true);
+    });
+
     it("refuses a package that belongs to a different patient", async () => {
       const other = await prisma.patient.findFirstOrThrow({
         where: { providerId, isActive: true, id: { not: patientId } },

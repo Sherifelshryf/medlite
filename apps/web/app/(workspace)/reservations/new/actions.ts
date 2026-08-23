@@ -78,10 +78,18 @@ export async function createAppointmentAction(
     'priority',
     'deliveryMode',
     'referredByDoctorId',
+    // The prepaid session this visit spends. Without it the appointment is
+    // saved as an ordinary paying visit: nothing is deducted from the package
+    // and the desk is asked for money that was taken when it was sold.
+    'patientPackageId',
   ] as const) {
     const found = value(field);
     if (found) body[field] = found;
   }
+
+  // Whether to apply the patient's cover. The server re-reads the policy and
+  // the discount itself; this only says to.
+  if (value('useInsurance') === 'true') body.useInsurance = true;
   const insuranceExpiry = value('insuranceExpiry');
   if (insuranceExpiry) body.insuranceExpiry = new Date(insuranceExpiry).toISOString();
 

@@ -718,7 +718,9 @@ export class AppointmentsService {
 
   /**
    * Checks the package can actually cover this visit: it belongs to the
-   * patient, is paid for, has not expired, and has a session left.
+   * patient, is still active, has not expired, and has a session left. An
+   * invoice that has not been settled yet still covers the visit — the money
+   * is owed on the package, not on the appointment.
    */
   private async resolvePackage(
     user: AuthUser,
