@@ -28,6 +28,7 @@ import {
   StatCard,
   StatusPill,
 } from '@/components/ui';
+import { LiveRefresh } from './live-refresh';
 import { PaidToggle, QueueAction } from './queue-actions';
 
 export const dynamic = 'force-dynamic';
@@ -165,13 +166,23 @@ export default async function DashboardPage({
           </span>
         }
         action={
-          <Link prefetch={false}
-            href="/reservations/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
-          >
-            <Icon name="plus" className="h-4 w-4" />
-            {t.newAppointment}
-          </Link>
+          <>
+            <LiveRefresh
+              labels={{
+                live: t.liveUpdating,
+                paused: t.livePaused,
+                justNow: t.liveJustNow,
+                secondsAgo: t.liveSecondsAgo,
+              }}
+            />
+            <Link prefetch={false}
+              href="/reservations/new"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
+            >
+              <Icon name="plus" className="h-4 w-4" />
+              {t.newAppointment}
+            </Link>
+          </>
         }
       />
 

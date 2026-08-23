@@ -21,6 +21,7 @@ import {
   PriorityBadge,
   StatusPill,
 } from '@/components/ui';
+import { LiveRefresh } from '../live-refresh';
 import { PaidToggle, QueueAction } from '../queue-actions';
 import { Filters } from './filters';
 import { DetailPanel } from './detail-panel';
@@ -101,13 +102,23 @@ export default async function ReservationsPage({
         title={t.reservations}
         subtitle={`${list.total} ${t.appointments} · ${date}`}
         action={
-          <Link prefetch={false}
-            href="/reservations/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
-          >
-            <Icon name="plus" className="h-4 w-4" />
-            {t.newAppointment}
-          </Link>
+          <>
+            <LiveRefresh
+              labels={{
+                live: t.liveUpdating,
+                paused: t.livePaused,
+                justNow: t.liveJustNow,
+                secondsAgo: t.liveSecondsAgo,
+              }}
+            />
+            <Link prefetch={false}
+              href="/reservations/new"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--color-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--color-brand-dark)]"
+            >
+              <Icon name="plus" className="h-4 w-4" />
+              {t.newAppointment}
+            </Link>
+          </>
         }
       />
 

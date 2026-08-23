@@ -11,6 +11,7 @@ import type {
   Paged,
 } from '@/lib/types';
 import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatCard, StatusPill } from '@/components/ui';
+import { LiveRefresh } from '../live-refresh';
 import { VisitPanel } from './visit-panel';
 
 export const dynamic = 'force-dynamic';
@@ -55,6 +56,16 @@ export default async function MyClinicPage({
         title={t.myAppointments}
         subtitle={`${me.email} · ${date}`}
         chip={<Code>{reference.provider.timezone}</Code>}
+        action={
+          <LiveRefresh
+            labels={{
+              live: t.liveUpdating,
+              paused: t.livePaused,
+              justNow: t.liveJustNow,
+              secondsAgo: t.liveSecondsAgo,
+            }}
+          />
+        }
       />
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
