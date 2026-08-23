@@ -11,6 +11,7 @@ import type {
   Paged,
 } from '@/lib/types';
 import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatCard, StatusPill } from '@/components/ui';
+import { NoAccess } from '@/components/no-access';
 import { LiveRefresh } from '../live-refresh';
 import { VisitPanel } from './visit-panel';
 
@@ -31,8 +32,14 @@ export default async function MyClinicPage({
   const timeZone = await getTimezone();
   const date = params.date ?? providerToday(timeZone);
 
-  const [me, reference, mine, stock] = await Promise.all([
-    getMe(),
+  // This page is one clinician's own list. Someone who is not a doctor has no
+  // such list, and an empty one under their own email reads like a fault.
+  const me = await getMe();
+  if (!me.doctorId) {
+    return <NoAccess title={t.myAppointments} message={t.notPermitted} />;
+  }
+
+  const [reference, mine, stock] = await Promise.all([
     getReference(),
     api<Paged<Appointment>>(`/appointments?mine=true&date=${date}&pageSize=50`),
     api<{ items: InventoryItem[] }>('/inventory?stock=in_stock').catch(() => ({ items: [] })),

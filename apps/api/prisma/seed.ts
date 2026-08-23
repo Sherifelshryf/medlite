@@ -58,6 +58,9 @@ interface ProviderSpec {
   doctors: {
     name: string;
     specialty: string;
+    /// Which branch this doctor works at. Clinic names repeat across branches,
+    /// so the clinic alone does not identify where they sit.
+    branch: string;
     clinic: string;
     employment: 'FULL_TIME' | 'PART_TIME';
     fee: number;
@@ -102,9 +105,12 @@ const SPECS: ProviderSpec[] = [
       { name: 'Maadi branch', clinics: ['Dermatology', 'General practice'] },
     ],
     doctors: [
-      { name: 'Dr. Ahmed Saleh', specialty: 'Dermatology', clinic: 'Dermatology', employment: 'FULL_TIME', fee: 450 },
-      { name: 'Dr. Sara Nabil', specialty: 'General practice', clinic: 'General practice', employment: 'FULL_TIME', fee: 350 },
-      { name: 'Dr. Mona Mostafa', specialty: 'Pediatrics', clinic: 'Pediatrics', employment: 'PART_TIME', fee: 400 },
+      { name: 'Dr. Ahmed Saleh', specialty: 'Dermatology', branch: 'Nasr City branch', clinic: 'Dermatology', employment: 'FULL_TIME', fee: 450 },
+      { name: 'Dr. Sara Nabil', specialty: 'General practice', branch: 'Nasr City branch', clinic: 'General practice', employment: 'FULL_TIME', fee: 350 },
+      { name: 'Dr. Mona Mostafa', specialty: 'Pediatrics', branch: 'Nasr City branch', clinic: 'Pediatrics', employment: 'PART_TIME', fee: 400 },
+      // Every clinic needs somebody, or the branch cannot be booked at all.
+      { name: 'Dr. Hesham Ramzy', specialty: 'Dermatology', branch: 'Maadi branch', clinic: 'Dermatology', employment: 'FULL_TIME', fee: 420 },
+      { name: 'Dr. Nadia Fahmy', specialty: 'General practice', branch: 'Maadi branch', clinic: 'General practice', employment: 'PART_TIME', fee: 330 },
     ],
     visitTypes: [
       { name: 'Consultation', fee: 450, duration: 30 },
@@ -175,8 +181,9 @@ const SPECS: ProviderSpec[] = [
       { name: 'Sidi Gaber branch', clinics: ['Dentistry'] },
     ],
     doctors: [
-      { name: 'Dr. Laila Abdel Rahman', specialty: 'Dentistry', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 300 },
-      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', clinic: 'Orthopedics', employment: 'PART_TIME', fee: 400 },
+      { name: 'Dr. Laila Abdel Rahman', specialty: 'Dentistry', branch: 'Smouha branch', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 300 },
+      { name: 'Dr. Karim Fouad', specialty: 'Orthopedics', branch: 'Smouha branch', clinic: 'Orthopedics', employment: 'PART_TIME', fee: 400 },
+      { name: 'Dr. Tarek Nassar', specialty: 'Dentistry', branch: 'Sidi Gaber branch', clinic: 'Dentistry', employment: 'FULL_TIME', fee: 280 },
     ],
     visitTypes: [
       { name: 'Consultation', fee: 400, duration: 30 },
@@ -321,12 +328,14 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   });
 
   const clinicIds = new Map<string, string>();
+  const branchIds = new Map<string, string>();
   for (const b of spec.branches) {
     const branch = await prisma.branch.upsert({
       where: { providerId_name: { providerId: provider.id, name: b.name } },
       update: {},
       create: { providerId: provider.id, name: b.name },
     });
+    branchIds.set(b.name, branch.id);
     for (const clinicName of b.clinics) {
       const clinic = await prisma.clinic.upsert({
         where: {
@@ -349,6 +358,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   });
 
   const doctorIds: string[] = [];
+  const placements: { doctorId: string; clinicId: string; branchId: string }[] = [];
   for (const d of spec.doctors) {
     const existing = await prisma.doctor.findFirst({
       where: { providerId: provider.id, fullName: d.name },
@@ -362,7 +372,7 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
             consultationFee: d.fee,
             // Reassign on every run: without this a doctor keeps pointing at
             // a clinic that may have been renamed or moved between branches.
-            clinicId: clinicIds.get(d.clinic) ?? null,
+            clinicId: clinicIds.get(`${d.branch}/${d.clinic}`) ?? null,
           },
         })
       : await prisma.doctor.create({
@@ -372,10 +382,17 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
             specialty: d.specialty,
             employmentType: d.employment,
             consultationFee: d.fee,
-            clinicId: clinicIds.get(d.clinic) ?? null,
+            clinicId: clinicIds.get(`${d.branch}/${d.clinic}`) ?? null,
           },
         });
     doctorIds.push(doctor.id);
+    // Where this doctor actually sits. Appointments are built from these so a
+    // visit cannot end up at one branch with a clinic from another.
+    placements.push({
+      doctorId: doctor.id,
+      clinicId: clinicIds.get(`${d.branch}/${d.clinic}`)!,
+      branchId: branchIds.get(d.branch) ?? firstBranch.id,
+    });
 
     // Every doctor gets a sign-in bound to their own record, so their list is
     // resolved from the session rather than chosen.
@@ -401,8 +418,8 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
         data: {
           providerId: provider.id,
           doctorId: doctor.id,
-          branchId: firstBranch.id,
-          clinicId: clinicIds.get(d.clinic) ?? null,
+          branchId: branchIds.get(d.branch) ?? firstBranch.id,
+          clinicId: clinicIds.get(`${d.branch}/${d.clinic}`) ?? null,
           dayOfWeek,
           startMinute: 0,
           endMinute: 24 * 60,
@@ -571,6 +588,8 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       const minutes = BOOKABLE_MINUTES[n % BOOKABLE_MINUTES.length];
       const scheduledAt = new Date(localMidnight.getTime() + minutes * 60_000);
 
+      // dayOffset runs negative for past days, so keep the index positive.
+      const place = placements[(((n + dayOffset) % placements.length) + placements.length) % placements.length];
       const visitTypeId = visitTypeIds[n % visitTypeIds.length];
       const visitType = await prisma.visitType.findUniqueOrThrow({ where: { id: visitTypeId } });
       // Offset by the day as well as the slot, otherwise the same modulo that
@@ -589,13 +608,20 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       const priority = (['ROUTINE', 'ROUTINE', 'FOLLOW_UP', 'ROUTINE', 'URGENT'] as const)[n % 5];
       const deliveryMode = (['IN_PERSON', 'IN_PERSON', 'IN_PERSON', 'TELEHEALTH'] as const)[n % 4];
 
+      // A visit cannot be completed without being paid for, so seeded history
+      // has to honour that or the day's takings read as nothing and the
+      // outstanding column swallows the whole month. A few are left genuinely
+      // owing, which is what the daily sheet exists to surface.
+      const settled = status === 'DONE' && (n + dayOffset) % 11 !== 0;
+      const byCard = settled && (n + dayOffset) % 3 === 0;
+
       await prisma.appointment.create({
         data: {
           providerId: provider.id,
           patientId: patientIds[n % patientIds.length],
-          branchId: firstBranch.id,
-          clinicId: clinicList[n % clinicList.length],
-          doctorId: doctorIds[n % doctorIds.length],
+          branchId: place.branchId,
+          clinicId: place.clinicId,
+          doctorId: place.doctorId,
           visitTypeId,
           scheduledAt,
           durationMin: visitType.durationMin,
@@ -603,6 +629,9 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
           priority,
           deliveryMode,
           fee: visitType.defaultFee,
+          isPaid: settled,
+          paymentMethod: settled ? (byCard ? 'CARD' : 'CASH') : null,
+          paidAt: settled ? scheduledAt : null,
           vaccination: visitType.name === 'Vaccination' ? 'MMR' : null,
         },
       });

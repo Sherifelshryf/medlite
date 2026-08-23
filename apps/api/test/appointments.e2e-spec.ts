@@ -684,6 +684,8 @@ describe('Vaccination pricing and stock (e2e)', () => {
   let workDate: string;
   let slots: { start: string; label: string }[] = [];
   const created: string[] = [];
+  /** Items a test makes for itself, removed even if its assertions fail. */
+  const throwaway: string[] = [];
   /** Stock levels before the suite ran, restored afterwards. */
   let stockBefore: { id: string; quantity: unknown }[] = [];
 
@@ -700,16 +702,17 @@ describe('Vaccination pricing and stock (e2e)', () => {
     providerId = (await prisma.provider.findUniqueOrThrow({ where: { slug: 'care-clinic' } })).id;
     patientId = (await prisma.patient.findFirstOrThrow({ where: { providerId } })).id;
 
-    const branch = await prisma.branch.findFirstOrThrow({
-      where: { providerId, name: 'Nasr City branch' },
-    });
-    branchId = branch.id;
-
+    // Take the branch from the doctor's own clinic. Clinic names repeat across
+    // branches, so naming one here and picking a doctor separately can pair a
+    // branch with a clinic that belongs to another — which the API refuses,
+    // correctly, and which would look like a fault in the booking code.
     const doctor = await prisma.doctor.findFirstOrThrow({
       where: { providerId, employmentType: 'FULL_TIME', clinicId: { not: null } },
+      include: { clinic: { select: { id: true, branchId: true } } },
     });
     doctorId = doctor.id;
-    clinicId = doctor.clinicId!;
+    clinicId = doctor.clinic!.id;
+    branchId = doctor.clinic!.branchId;
     doctorFee = Number(doctor.consultationFee ?? 0);
 
     const vaccineType = await prisma.visitType.findFirstOrThrow({
@@ -722,8 +725,11 @@ describe('Vaccination pricing and stock (e2e)', () => {
       await prisma.visitType.findFirstOrThrow({ where: { providerId, requiresVaccine: false } })
     ).id;
 
+    // Most stock first: picking "whichever row comes back" lets a leftover
+    // one-dose item from a failed run stand in and fail the arithmetic here.
     vaccine = await prisma.inventoryItem.findFirstOrThrow({
       where: { providerId, category: { isVaccine: true }, unitPrice: { not: null } },
+      orderBy: { quantity: 'desc' },
     });
     vaccinePrice = Number(vaccine.unitPrice);
 
@@ -754,6 +760,10 @@ describe('Vaccination pricing and stock (e2e)', () => {
   });
 
   afterAll(async () => {
+    if (throwaway.length) {
+      await prisma.inventoryUsage.deleteMany({ where: { itemId: { in: throwaway } } });
+      await prisma.inventoryItem.deleteMany({ where: { id: { in: throwaway } } });
+    }
     if (created.length) {
       await prisma.inventoryUsage.deleteMany({ where: { appointmentId: { in: created } } });
       await prisma.appointmentStatusHistory.deleteMany({ where: { appointmentId: { in: created } } });
@@ -869,6 +879,9 @@ describe('Vaccination pricing and stock (e2e)', () => {
         unitPrice: 100,
       },
     });
+    // Tracked before the assertions, so a failure here does not leave a
+    // one-dose vaccine behind for the next run to trip over.
+    throwaway.push(scarce.id);
 
     const res = await book({
       visitTypeId: vaccineVisitTypeId,
@@ -881,8 +894,6 @@ describe('Vaccination pricing and stock (e2e)', () => {
     const after = await prisma.inventoryItem.findUniqueOrThrow({ where: { id: scarce.id } });
     expect(Number(after.quantity)).toBe(1);
 
-    await prisma.inventoryUsage.deleteMany({ where: { itemId: scarce.id } });
-    await prisma.inventoryItem.delete({ where: { id: scarce.id } });
   });
 
   it("refuses another provider's stock item", async () => {

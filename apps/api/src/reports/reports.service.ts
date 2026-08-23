@@ -74,8 +74,11 @@ export class ReportsService {
 
       const [completed, revenue, cancelled, total] = await Promise.all([
         this.prisma.appointment.count({ where: { ...where, status: AppointmentStatus.DONE } }),
+        // Money actually taken, which is the same thing the day's cash sheet
+        // counts. Billing for a completed visit nobody paid for would put a
+        // figure in the monthly total that is not in the register.
         this.prisma.appointment.aggregate({
-          where: { ...where, status: AppointmentStatus.DONE },
+          where: { ...where, isPaid: true, status: { not: AppointmentStatus.CANCELLED } },
           _sum: { fee: true },
         }),
         this.prisma.appointment.count({ where: { ...where, status: AppointmentStatus.CANCELLED } }),
@@ -188,8 +191,9 @@ export class ReportsService {
       const [appointments, completed, revenue, packages] = await Promise.all([
         this.prisma.appointment.count({ where }),
         this.prisma.appointment.count({ where: { ...where, status: AppointmentStatus.DONE } }),
+        // Same definition as the month and the day: money taken, not billed.
         this.prisma.appointment.aggregate({
-          where: { ...where, status: AppointmentStatus.DONE },
+          where: { ...where, isPaid: true, status: { not: AppointmentStatus.CANCELLED } },
           _sum: { fee: true },
         }),
         this.prisma.patientPackage.aggregate({

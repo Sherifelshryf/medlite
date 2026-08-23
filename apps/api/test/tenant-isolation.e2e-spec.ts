@@ -784,14 +784,16 @@ describe('Packages, payment and insurance (e2e)', () => {
     prisma = app.get(PrismaService);
 
     providerId = (await prisma.provider.findUniqueOrThrow({ where: { slug: A.slug } })).id;
-    branchId = (
-      await prisma.branch.findFirstOrThrow({ where: { providerId, name: 'Nasr City branch' } })
-    ).id;
+    // Branch, clinic, and doctor have to agree. Naming a branch and picking a
+    // doctor separately can pair one branch with another's clinic, which the
+    // API refuses — correctly, but it reads like a booking fault.
     const doctor = await prisma.doctor.findFirstOrThrow({
       where: { providerId, isActive: true, clinicId: { not: null } },
+      include: { clinic: { select: { id: true, branchId: true } } },
     });
     doctorId = doctor.id;
-    clinicId = doctor.clinicId!;
+    clinicId = doctor.clinic!.id;
+    branchId = doctor.clinic!.branchId;
     visitTypeId = (
       await prisma.visitType.findFirstOrThrow({ where: { providerId, requiresVaccine: false } })
     ).id;
