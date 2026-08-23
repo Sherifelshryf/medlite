@@ -3,15 +3,7 @@
 import { redirect } from 'next/navigation';
 import { ApiError, api } from '@/lib/api';
 import { createPatientFromForm } from '@/lib/patient-form';
-import type { Appointment, Paged, PatientSummary, Slot } from '@/lib/types';
-
-export async function searchPatientsAction(q: string): Promise<PatientSummary[]> {
-  if (q.trim().length < 2) return [];
-  const result = await api<Paged<PatientSummary>>(
-    `/patients?pageSize=8&q=${encodeURIComponent(q.trim())}`,
-  );
-  return result.items;
-}
+import type { Appointment, PatientSummary, Slot } from '@/lib/types';
 
 export async function loadSlotsAction(
   doctorId: string,

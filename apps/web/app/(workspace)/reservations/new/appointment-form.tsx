@@ -16,11 +16,11 @@ import {
   type IntakeLabels,
 } from "@/components/patient-intake";
 import type { PackageAssignment, PatientSummary, Reference, Slot } from "@/lib/types";
+import { PatientPicker } from "@/components/patient-picker";
 import {
   createAppointmentAction,
   createPatientAction,
   loadSlotsAction,
-  searchPatientsAction,
 } from "./actions";
 
 const field =
@@ -70,6 +70,7 @@ interface Labels {
   sessions: string;
   selectPatientFirst: string;
   discount: string;
+  clear: string;
 }
 
 export function AppointmentForm({
@@ -89,8 +90,6 @@ export function AppointmentForm({
   );
 
   const [patient, setPatient] = useState<PatientSummary | null>(null);
-  const [query, setQuery] = useState("");
-  const [matches, setMatches] = useState<PatientSummary[]>([]);
   const [addingPatient, setAddingPatient] = useState(false);
 
   const [branchId, setBranchId] = useState(reference.branches[0]?.id ?? "");
@@ -194,14 +193,6 @@ export function AppointmentForm({
   }, [patient?.id]);
 
   useEffect(() => {
-    const timer = setTimeout(
-      async () => setMatches(await searchPatientsAction(query)),
-      250,
-    );
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  useEffect(() => {
     setSlot("");
     setSlots([]);
 
@@ -219,7 +210,6 @@ export function AppointmentForm({
   return (
     <>
       <form action={submit} className="max-w-3xl space-y-5">
-        <input type="hidden" name="patientId" value={patient?.id ?? ""} />
         <input type="hidden" name="scheduledAt" value={slot} />
         <input type="hidden" name="branchId" value={branchId} />
         <input type="hidden" name="clinicId" value={clinicId} />
@@ -237,60 +227,20 @@ export function AppointmentForm({
         <section className="rounded-2xl border border-line bg-surface p-5">
           <h2 className="mb-3 font-semibold">1 · {labels.patient}</h2>
 
-          {patient ? (
-            <div className="flex items-center justify-between rounded-lg bg-brand-soft px-4 py-3">
-              <div>
-                <p className="font-medium">{patient.fullName}</p>
-                <p className="text-sm text-muted">
-                  {patient.code} · {patient.mobile}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPatient(null)}
-                className="text-sm font-medium text-brand-dark hover:underline"
-              >
-                ✕
-              </button>
-            </div>
-          ) : (
-            <>
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={labels.search}
-                className={field}
-              />
-              {matches.length > 0 && (
-                <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line">
-                  {matches.map((match) => (
-                    <li key={match.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPatient(match);
-                          setMatches([]);
-                          setQuery("");
-                        }}
-                        className="flex w-full items-center justify-between px-4 py-2.5 text-start text-sm hover:bg-canvas"
-                      >
-                        <span className="font-medium">{match.fullName}</span>
-                        <span className="text-muted">{match.mobile}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setAddingPatient(true)}
-                className="mt-3 text-sm font-medium text-brand hover:underline"
-              >
-                + {labels.addPatient}
-              </button>
-            </>
-          )}
+          <PatientPicker
+            name="patientId"
+            selected={patient}
+            onSelect={setPatient}
+            labels={{ search: labels.search, clear: labels.clear }}
+          >
+            <button
+              type="button"
+              onClick={() => setAddingPatient(true)}
+              className="mt-3 text-sm font-medium text-brand hover:underline"
+            >
+              + {labels.addPatient}
+            </button>
+          </PatientPicker>
         </section>
 
         <section className="rounded-2xl border border-line bg-surface p-5">

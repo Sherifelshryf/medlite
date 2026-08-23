@@ -69,6 +69,7 @@ export default async function NewAppointmentPage() {
             packageCovers: t.packageCovers,
             sessions: t.sessions,
             selectPatientFirst: t.selectPatient,
+            clear: t.cancel2,
             discount: t.discount,
             referred: t.referred,
             referredHint: t.referredHint,

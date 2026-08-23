@@ -1,8 +1,9 @@
 'use client';
 
 import { useActionState, useEffect, useState, useTransition } from 'react';
-import type { PackageRow } from '@/lib/types';
+import type { PackageRow, PatientSummary } from '@/lib/types';
 import { Icon } from '@/components/icons';
+import { PatientPicker } from '@/components/patient-picker';
 import { PaymentDialog, type PaymentLabels } from '@/components/payment-dialog';
 import {
   assignPackageAction,
@@ -34,6 +35,8 @@ export interface PackageLabels {
   howPaid: string;
   cash: string;
   card: string;
+  search: string;
+  clear: string;
 }
 
 function Dialog({
@@ -155,23 +158,32 @@ export function PackageDialog({
 /** Selling a package: the same shape as booking a visit, ending in an invoice. */
 export function AssignDialog({
   packages,
-  patients,
   currency,
   labels,
 }: {
   packages: { id: string; name: string; price: number; sessions: number }[];
-  patients: { id: string; label: string }[];
   currency: string;
   labels: PackageLabels;
 }) {
   const [open, setOpen] = useState(false);
   const [packageId, setPackageId] = useState('');
+  const [patient, setPatient] = useState<PatientSummary | null>(null);
   const [payNow, setPayNow] = useState(false);
   const [state, action, pending] = useActionState(assignPackageAction, null);
 
   useEffect(() => {
     if (state?.ok) setOpen(false);
   }, [state]);
+
+  // A fresh sale starts from an empty search rather than whoever was chosen
+  // last time.
+  useEffect(() => {
+    if (!open) {
+      setPatient(null);
+      setPackageId('');
+      setPayNow(false);
+    }
+  }, [open]);
 
   const chosen = packages.find((p) => p.id === packageId);
 
@@ -189,14 +201,16 @@ export function AssignDialog({
       {open && (
         <Dialog title={labels.assign} onClose={() => setOpen(false)}>
           <form action={action} className="space-y-4">
-            <Select
-              label={labels.patient}
-              name="patientId"
-              defaultValue=""
-              options={patients.map((p) => ({ id: p.id, name: p.label }))}
-              empty={labels.selectOne}
-              required
-            />
+            <div>
+              <span className="mb-1.5 block text-sm font-semibold">{labels.patient}</span>
+              <PatientPicker
+                name="patientId"
+                selected={patient}
+                onSelect={setPatient}
+                autoFocus
+                labels={{ search: labels.search, clear: labels.cancel }}
+              />
+            </div>
 
             <label className="block">
               <span className="mb-1.5 block text-sm font-semibold">{labels.name}</span>

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { ApiError, api, apiUpload, login } from '@/lib/api';
 import { createPatientFromForm } from '@/lib/patient-form';
-import type { AppointmentStatus, Notice } from '@/lib/types';
+import type { AppointmentStatus, Notice, Paged, PatientSummary } from '@/lib/types';
 import { clearSession, readRefreshToken } from '@/lib/session';
 import { readLocale, writeLocale } from '@/lib/locale';
 
@@ -231,6 +231,15 @@ export async function removeDoctorAction(id: string): Promise<{ error?: string }
   }
   revalidatePath('/doctors');
   return {};
+}
+
+/** Type-ahead over the patient list, for anywhere a patient has to be chosen. */
+export async function searchPatientsAction(q: string): Promise<PatientSummary[]> {
+  if (q.trim().length < 2) return [];
+  const result = await api<Paged<PatientSummary>>(
+    `/patients?pageSize=8&q=${encodeURIComponent(q.trim())}`,
+  );
+  return result.items;
 }
 
 /**

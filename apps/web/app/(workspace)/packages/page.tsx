@@ -2,7 +2,7 @@ import { api } from '@/lib/api';
 import { formatDateTime, getMe, getReference, getTimezone } from '@/lib/format';
 import { readLocale } from '@/lib/locale';
 import { dict } from '@/lib/i18n';
-import type { PackageAssignment, PackageRow, Paged, PatientSummary } from '@/lib/types';
+import type { PackageAssignment, PackageRow } from '@/lib/types';
 import { Icon } from '@/components/icons';
 import { Card, CardHeader, Code, EmptyState, PageHeaderCard, StatCard } from '@/components/ui';
 import { AssignDialog, InvoicePaidButton, PackageDialog, RemovePackageButton } from './controls';
@@ -19,12 +19,11 @@ export default async function PackagesPage({
   const t = dict(locale);
   const timeZone = await getTimezone();
 
-  const [me, reference, list, invoices, patients] = await Promise.all([
+  const [me, reference, list, invoices] = await Promise.all([
     getMe(),
     getReference(),
     api<PackageRow[]>(`/packages${params.archived === 'true' ? '?includeInactive=true' : ''}`),
     api<PackageAssignment[]>('/packages/assignments'),
-    api<Paged<PatientSummary>>('/patients?pageSize=100'),
   ]);
 
   const canManage = me.permissions.includes('package:manage');
@@ -56,6 +55,8 @@ export default async function PackagesPage({
     howPaid: t.howWasItPaid,
     cash: t.payInCash,
     card: t.payByCard,
+    search: t.searchPatients,
+    clear: t.cancel2,
   };
 
   const paymentLabels = {
@@ -81,7 +82,6 @@ export default async function PackagesPage({
                   price: Number(p.price),
                   sessions: p.sessionCount,
                 }))}
-                patients={patients.items.map((p) => ({ id: p.id, label: `${p.fullName} · ${p.code}` }))}
                 currency={currency}
                 labels={dialogLabels}
               />
