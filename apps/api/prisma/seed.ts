@@ -7,6 +7,7 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
 import { PrismaClient } from '../src/generated/prisma/client';
+import type { Prisma } from '../src/generated/prisma/client';
 import { ALL_PERMISSIONS, PERMISSIONS, SYSTEM_ROLES } from '../src/common/permissions.catalogue';
 import { providerDayRange, toProviderDateKey, toProviderLocal } from '../src/appointments/provider-time';
 
@@ -569,7 +570,22 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
   const statuses = ['DONE', 'DONE', 'IN_CLINIC', 'WAITING', 'SCHEDULED', 'CANCELLED'] as const;
   const timeZone = provider.timezone;
 
-  for (let dayOffset = -60; dayOffset <= 7; dayOffset += 1) {
+  // Read once. Half a year of history is several hundred appointments, and a
+  // lookup per row turns the seed into a minute of waiting for nothing.
+  const visitTypesById = new Map(
+    (
+      await prisma.visitType.findMany({
+        where: { id: { in: visitTypeIds } },
+        select: { id: true, name: true, durationMin: true, defaultFee: true },
+      })
+    ).map((vt) => [vt.id, vt]),
+  );
+
+  // Six months back, which is the window the reports compare over: a shorter
+  // history leaves the earliest months empty and nothing to measure against.
+  const rows: Prisma.AppointmentCreateManyInput[] = [];
+  let seq = 0;
+  for (let dayOffset = -183; dayOffset <= 7; dayOffset += 1) {
     const perDay = dayOffset === 0 ? spec.patients.length : (Math.abs(dayOffset) % 3) + 1;
 
     // Build the instant from the provider's own calendar day, so a seeded
@@ -591,12 +607,18 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       // dayOffset runs negative for past days, so keep the index positive.
       const place = placements[(((n + dayOffset) % placements.length) + placements.length) % placements.length];
       const visitTypeId = visitTypeIds[n % visitTypeIds.length];
-      const visitType = await prisma.visitType.findUniqueOrThrow({ where: { id: visitTypeId } });
+      const visitType = visitTypesById.get(visitTypeId)!;
       // Offset by the day as well as the slot, otherwise the same modulo that
       // picks the doctor also picks the status and one doctor ends up with
       // nothing but completed visits.
       // Past days are settled; today and the days ahead keep a live mix so
       // every doctor has appointments still to work through.
+      // Counted per row rather than off the day and slot numbers: those two
+      // sum to the same value from several different days, so a modulo over
+      // them lands unevenly and the proportions come out nothing like the
+      // ones written here.
+      seq += 1;
+
       const status =
         dayOffset < 0
           ? // Roughly one visit in sixteen falls through, which is about what a
@@ -605,8 +627,10 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
             // fell through matters: a patient who cancelled gave the slot back,
             // one who never arrived did not, and a clinic that cannot tell them
             // apart cannot see its own no-show rate.
-            (n + dayOffset) % 16 === 0
-            ? (n + dayOffset) % 32 === 0
+            seq % 16 === 0
+            ? // Two no-shows for every cancellation, the way round a clinic
+              // usually sees it.
+              seq % 48 === 0
               ? 'CANCELLED'
               : 'NO_SHOW'
             : 'DONE'
@@ -620,31 +644,32 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
       // has to honour that or the day's takings read as nothing and the
       // outstanding column swallows the whole month. A few are left genuinely
       // owing, which is what the daily sheet exists to surface.
-      const settled = status === 'DONE' && (n + dayOffset) % 11 !== 0;
-      const byCard = settled && (n + dayOffset) % 3 === 0;
+      const settled = status === 'DONE' && seq % 11 !== 0;
+      const byCard = settled && seq % 3 === 0;
 
-      await prisma.appointment.create({
-        data: {
-          providerId: provider.id,
-          patientId: patientIds[n % patientIds.length],
-          branchId: place.branchId,
-          clinicId: place.clinicId,
-          doctorId: place.doctorId,
-          visitTypeId,
-          scheduledAt,
-          durationMin: visitType.durationMin,
-          status,
-          priority,
-          deliveryMode,
-          fee: visitType.defaultFee,
-          isPaid: settled,
-          paymentMethod: settled ? (byCard ? 'CARD' : 'CASH') : null,
-          paidAt: settled ? scheduledAt : null,
-          vaccination: visitType.name === 'Vaccination' ? 'MMR' : null,
-        },
+      rows.push({
+        providerId: provider.id,
+        patientId: patientIds[n % patientIds.length],
+        branchId: place.branchId,
+        clinicId: place.clinicId,
+        doctorId: place.doctorId,
+        visitTypeId,
+        scheduledAt,
+        durationMin: visitType.durationMin,
+        status,
+        priority,
+        deliveryMode,
+        fee: visitType.defaultFee,
+        isPaid: settled,
+        paymentMethod: settled ? (byCard ? 'CARD' : 'CASH') : null,
+        paidAt: settled ? scheduledAt : null,
+        vaccination: visitType.name === 'Vaccination' ? 'MMR' : null,
       });
     }
   }
+
+  // One insert rather than several hundred round trips.
+  await prisma.appointment.createMany({ data: rows });
 
   const counts = {
     branches: spec.branches.length,
