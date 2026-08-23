@@ -212,12 +212,21 @@ export default async function ReservationsPage({
                                 paid={appointment.isPaid}
                                 method={appointment.paymentMethod}
                                 coveredByPackage={appointment.patientPackage !== null}
+                                sessions={
+                                  appointment.patientPackage
+                                    ? {
+                                        remaining: appointment.patientPackage.sessionsRemaining,
+                                        total: appointment.patientPackage.sessionsTotal,
+                                      }
+                                    : undefined
+                                }
                                 labels={{
                                   paid: t.paid,
                                   unpaid: t.unpaid,
                                   cash: t.byCash,
                                   card: t.byCard,
                                   paidByPackage: t.paidByPackage,
+                                  sessions: t.sessionsShort,
                                 }}
                                 paymentLabels={paymentLabels}
                               />

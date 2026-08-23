@@ -924,6 +924,15 @@ describe('Packages, payment and insurance (e2e)', () => {
       expect(after.body.sessionsRemaining).toBe(2);
       expect(after.body.sessionsUsed).toBe(1);
 
+      // The queue row carries the count, so staff can tell the patient what
+      // they have left without opening the packages screen.
+      const row = await api()
+        .get(`/v1/appointments/${res.body.id}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(row.body.patientPackage.sessionsRemaining).toBe(2);
+      expect(row.body.patientPackage.sessionsTotal).toBe(3);
+
       // The ledger says what the session was spent on, so a patient asking
       // where theirs went can be answered.
       const spent = after.body.usages.find(
@@ -1147,15 +1156,23 @@ describe('Notifications and reports (e2e)', () => {
   };
 
   describe('notifications', () => {
-    it('tells an administrator about insurance and stock', async () => {
+    it('tells an administrator about insurance, stock, and money still owed', async () => {
       const seen = await kinds(adminToken);
-      expect([...seen].every((kind) => ['INSURANCE', 'STOCK'].includes(kind))).toBe(true);
+      expect([...seen].every((kind) => ['INSURANCE', 'STOCK', 'PAYMENT_DUE'].includes(kind))).toBe(true);
       expect(seen.has('STOCK')).toBe(true);
     });
 
-    it('tells the front desk about stock only', async () => {
+    /**
+     * Stock is the front desk's standing concern; a visit a doctor could not
+     * close for want of payment is the other, because they are the only ones
+     * who can answer it.
+     */
+    it('tells the front desk about stock and money still owed, and nothing clinical', async () => {
       const seen = await kinds(secretaryToken);
-      expect([...seen]).toEqual(['STOCK']);
+      expect([...seen].every((kind) => ['STOCK', 'PAYMENT_DUE'].includes(kind))).toBe(true);
+      expect(seen.has('STOCK')).toBe(true);
+      expect(seen.has('INSURANCE')).toBe(false);
+      expect(seen.has('UPCOMING')).toBe(false);
     });
 
     it('tells a clinician about their own day, and nothing about stock levels', async () => {
@@ -1163,6 +1180,8 @@ describe('Notifications and reports (e2e)', () => {
       for (const kind of seen) expect(['UPCOMING', 'NEW_PATIENT']).toContain(kind);
       expect(seen.has('STOCK')).toBe(false);
       expect(seen.has('INSURANCE')).toBe(false);
+      // A clinician cannot take payment, so telling them is only noise.
+      expect(seen.has('PAYMENT_DUE')).toBe(false);
     });
 
     it('never leaks another provider into the list', async () => {

@@ -208,7 +208,7 @@ export default async function PackagesPage({
                         from the appointments that actually consumed them. */}
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
                       <Icon name="clock" className="h-3.5 w-3.5" />
-                      {invoice.sessionsRemaining} {t.sessionsLeftOf} {invoice.sessionsTotal}
+                      {invoice.sessionsRemaining}/{invoice.sessionsTotal} {t.sessionsShort}
                     </span>
                     {invoice.sessionsUsed > 0 && (
                       <span className="inline-flex items-center gap-1.5 rounded-md bg-[color:var(--color-violet-soft)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--color-violet)]">

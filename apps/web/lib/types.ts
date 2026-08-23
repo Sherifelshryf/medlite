@@ -105,6 +105,8 @@ export interface Appointment {
     id: string;
     invoiceCode: string;
     sessionsTotal: number;
+    sessionsUsed: number;
+    sessionsRemaining: number;
     package: { id: string; name: string };
   } | null;
   fee: string | null;

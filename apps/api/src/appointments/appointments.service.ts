@@ -31,6 +31,9 @@ const LIST_INCLUDE = {
       id: true,
       invoiceCode: true,
       sessionsTotal: true,
+      // The ledger, so the row can show how many sessions are left without a
+      // second request. A counter on the package itself would drift.
+      usages: { select: { quantity: true } },
       package: { select: { id: true, name: true } },
     },
   },
@@ -41,6 +44,30 @@ const LIST_INCLUDE = {
   branch: { select: { id: true, name: true } },
   visitType: { select: { id: true, name: true } },
 } as const;
+
+/**
+ * Turns the package's usage ledger into the counts a queue row shows: a visit
+ * on a package says which session of how many it is, not just that it is
+ * covered.
+ */
+function withSessionCounts<
+  T extends {
+    patientPackage: { sessionsTotal: number; usages: { quantity: number }[] } | null;
+  },
+>(appointment: T) {
+  const pkg = appointment.patientPackage;
+  if (!pkg) return appointment;
+
+  const used = pkg.usages.reduce((sum, usage) => sum + usage.quantity, 0);
+  return {
+    ...appointment,
+    patientPackage: {
+      ...pkg,
+      sessionsUsed: used,
+      sessionsRemaining: Math.max(pkg.sessionsTotal - used, 0),
+    },
+  };
+}
 
 @Injectable()
 export class AppointmentsService {
@@ -118,7 +145,7 @@ export class AppointmentsService {
       this.prisma.appointment.count({ where }),
     ]);
 
-    return { items, total, page, pageSize };
+    return { items: items.map(withSessionCounts), total, page, pageSize };
   }
 
   async findOne(user: AuthUser, id: string) {
@@ -134,7 +161,7 @@ export class AppointmentsService {
       },
     });
     if (!appointment) throw new NotFoundException('Appointment not found');
-    return appointment;
+    return withSessionCounts(appointment);
   }
 
   async create(user: AuthUser, dto: CreateAppointmentDto) {
