@@ -6,8 +6,13 @@ import { providerDayRange, toProviderDateKey } from '../appointments/provider-ti
 import type { DailyQueryDto, OverviewQueryDto } from './dto/reports.dto';
 
 /** Change from one period to the next, as a signed percentage. */
+/**
+ * Percentage change, or null where there is nothing to compare against. Two
+ * months of nothing is not a flat month — reading "+0.0%" against a month the
+ * clinic did not trade suggests a comparison that was never made.
+ */
 function delta(current: number, previous: number): number | null {
-  if (previous === 0) return current === 0 ? 0 : null;
+  if (previous === 0) return null;
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
 
