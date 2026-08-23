@@ -286,6 +286,8 @@ export default async function ReservationsPage({
             payment: t.payment,
             insurance: t.insurance,
             cancelAppointment: t.cancelAppointment,
+            markNoShow: t.markNoShow,
+            markNoShowConfirm: t.markNoShowConfirm,
             patient: t.patient,
             referredBy: t.referredBy,
           }}

@@ -601,9 +601,14 @@ async function seedProvider(spec: ProviderSpec): Promise<void> {
         dayOffset < 0
           ? // Roughly one visit in sixteen falls through, which is about what a
             // clinic actually sees. Cancelling one in six made the history read
-            // like a practice losing a quarter of its bookings.
+            // like a practice losing a quarter of its bookings. Which way it
+            // fell through matters: a patient who cancelled gave the slot back,
+            // one who never arrived did not, and a clinic that cannot tell them
+            // apart cannot see its own no-show rate.
             (n + dayOffset) % 16 === 0
-            ? 'CANCELLED'
+            ? (n + dayOffset) % 32 === 0
+              ? 'CANCELLED'
+              : 'NO_SHOW'
             : 'DONE'
           : (['WAITING', 'SCHEDULED', 'IN_CLINIC', 'SCHEDULED', 'DONE', 'WAITING'] as const)[
               (n + dayOffset) % 6

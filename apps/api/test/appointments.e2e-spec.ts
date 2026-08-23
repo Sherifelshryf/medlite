@@ -545,6 +545,43 @@ describe('Appointments (e2e)', () => {
       expect(granted).not.toContain('appointment:cancel');
     });
 
+    /**
+     * A patient who never turned up did not cancel. Recording it as such is
+     * what lets a clinic see its own no-show rate, and it is routinely marked
+     * by mistake, so it has to be reversible.
+     */
+    it('records a no-show, and lets it be taken back', async () => {
+      const res = await book(receptionToken, baseBooking(slots[30].start)).expect(201);
+      const id = track(res.body.id);
+
+      const marked = await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ status: 'NO_SHOW' })
+        .expect(201);
+      expect(marked.body.status).toBe('NO_SHOW');
+      // Nobody was seen, so nothing is owed.
+      expect(marked.body.isPaid).toBe(false);
+
+      await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ status: 'SCHEDULED' })
+        .expect(201);
+
+      // Once the patient is in the room they plainly turned up.
+      await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ status: 'IN_CLINIC' })
+        .expect(201);
+      await api()
+        .post(`/v1/appointments/${id}/status`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ status: 'NO_SHOW' })
+        .expect(409);
+    });
+
     it('requires authentication', async () => {
       await api().get('/v1/appointments').expect(401);
       await api().get('/v1/appointments/summary').expect(401);

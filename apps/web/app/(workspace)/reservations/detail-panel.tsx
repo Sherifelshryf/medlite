@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react';
 import type { Locale } from '@/lib/i18n';
 import type { AppointmentDetail } from '@/lib/types';
 import { Card, CardHeader, Code, EmptyState, StatusPill } from '@/components/ui';
-import { cancelAppointmentAction } from '../../actions';
+import { advanceAppointmentAction, cancelAppointmentAction } from '../../actions';
 
 interface Labels {
   details: string;
@@ -19,6 +19,8 @@ interface Labels {
   payment: string;
   insurance: string;
   cancelAppointment: string;
+  markNoShow: string;
+  markNoShowConfirm: string;
   patient: string;
   referredBy: string;
 }
@@ -39,6 +41,7 @@ export function DetailPanel({
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [confirmingNoShow, setConfirmingNoShow] = useState(false);
 
   if (!appointment) {
     return (
@@ -70,6 +73,10 @@ export function DetailPanel({
   ];
 
   const cancellable = !['CANCELLED', 'DONE'].includes(appointment.status);
+  // A patient who never arrived did not cancel, and a clinic that cannot tell
+  // the two apart cannot see its own no-show rate. Only worth offering while
+  // they are still expected: once they are in the room they clearly turned up.
+  const noShowable = ['SCHEDULED', 'WAITING'].includes(appointment.status);
 
   return (
     <Card className="self-start">
@@ -172,6 +179,44 @@ export function DetailPanel({
               className="w-full rounded-lg border border-red-200 bg-[color:var(--color-danger-soft)] px-3 py-2.5 text-sm font-bold text-[color:var(--color-danger)] transition hover:bg-red-100"
             >
               {labels.cancelAppointment}
+            </button>
+          ))}
+
+        {noShowable && !confirming &&
+          (confirmingNoShow ? (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">{labels.markNoShowConfirm}</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    start(async () => {
+                      const result = await advanceAppointmentAction(appointment.id, 'NO_SHOW');
+                      if (result?.error) setError(result.error);
+                      setConfirmingNoShow(false);
+                    })
+                  }
+                  className="flex-1 rounded-lg bg-slate-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {pending ? '…' : labels.markNoShow}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingNoShow(false)}
+                  className="rounded-lg border border-line px-3 py-2 text-sm font-semibold"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingNoShow(true)}
+              className="w-full rounded-lg border border-line px-3 py-2.5 text-sm font-bold text-muted transition hover:bg-subtle"
+            >
+              {labels.markNoShow}
             </button>
           ))}
       </div>
