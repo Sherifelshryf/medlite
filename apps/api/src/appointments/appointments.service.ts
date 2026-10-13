@@ -441,11 +441,28 @@ export class AppointmentsService {
       throw new ConflictException('This appointment was cancelled.');
     }
 
+    // A blood pressure is one reading: half of it is not worth keeping.
+    if (dto.bpSystolic !== undefined || dto.bpDiastolic !== undefined) {
+      const hasSystolic = dto.bpSystolic != null;
+      const hasDiastolic = dto.bpDiastolic != null;
+      if (hasSystolic !== hasDiastolic) {
+        throw new BadRequestException('Blood pressure needs both numbers, for example 120/80.');
+      }
+      if (dto.bpSystolic != null && dto.bpDiastolic != null && dto.bpSystolic <= dto.bpDiastolic) {
+        throw new BadRequestException('The first blood pressure number must be the higher one.');
+      }
+    }
+
     await this.prisma.appointment.updateMany({
       where: { id, providerId: user.providerId },
       data: {
         ...(dto.notes !== undefined && { notes: dto.notes }),
         ...(dto.medication !== undefined && { medication: dto.medication }),
+        ...(dto.diagnosis !== undefined && { diagnosis: dto.diagnosis }),
+        ...(dto.heightCm !== undefined && { heightCm: dto.heightCm }),
+        ...(dto.weightKg !== undefined && { weightKg: dto.weightKg }),
+        ...(dto.bpSystolic !== undefined && { bpSystolic: dto.bpSystolic }),
+        ...(dto.bpDiastolic !== undefined && { bpDiastolic: dto.bpDiastolic }),
       },
     });
 
@@ -472,8 +489,12 @@ export class AppointmentsService {
       throw new ConflictException('This appointment is already complete.');
     }
 
-    if (dto.notes !== undefined || dto.medication !== undefined) {
-      await this.recordClinical(user, id, { notes: dto.notes, medication: dto.medication });
+    if (dto.notes !== undefined || dto.medication !== undefined || dto.diagnosis !== undefined) {
+      await this.recordClinical(user, id, {
+        notes: dto.notes,
+        medication: dto.medication,
+        diagnosis: dto.diagnosis,
+      });
     }
 
     if (dto.items?.length) {

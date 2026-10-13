@@ -111,6 +111,12 @@ export interface Appointment {
   } | null;
   fee: string | null;
   medication: string | null;
+  diagnosis: string | null;
+  /** Decimals arrive as strings, like every other Prisma Decimal. */
+  heightCm: string | null;
+  weightKg: string | null;
+  bpSystolic: number | null;
+  bpDiastolic: number | null;
   vaccination: string | null;
   insuranceProvider: string | null;
   patient: Pick<PatientSummary, 'id' | 'code' | 'fullName' | 'mobile' | 'insuranceProvider'>;

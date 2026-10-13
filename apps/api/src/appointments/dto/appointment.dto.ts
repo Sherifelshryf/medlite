@@ -169,6 +169,9 @@ export class CompleteVisitDto {
   @IsOptional() @IsString() @MaxLength(1000)
   medication?: string;
 
+  @IsOptional() @IsString() @MaxLength(1000)
+  diagnosis?: string;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(30)
@@ -192,6 +195,23 @@ export class ClinicalNoteDto {
 
   @IsOptional() @IsString() @MaxLength(1000)
   medication?: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  diagnosis?: string;
+
+  // Vitals are optional. null clears a value entered by mistake; leaving a
+  // field out leaves it as it was.
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 1 }) @Min(30) @Max(250)
+  heightCm?: number | null;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 1 }) @Min(0.5) @Max(400)
+  weightKg?: number | null;
+
+  @IsOptional() @IsInt() @Min(50) @Max(300)
+  bpSystolic?: number | null;
+
+  @IsOptional() @IsInt() @Min(20) @Max(200)
+  bpDiastolic?: number | null;
 }
 
 export class ChangeStatusDto {

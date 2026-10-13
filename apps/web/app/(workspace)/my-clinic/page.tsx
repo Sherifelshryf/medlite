@@ -14,6 +14,14 @@ import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatCard, S
 import { NoAccess } from '@/components/no-access';
 import { LiveRefresh } from '../live-refresh';
 import { VisitPanel } from './visit-panel';
+import { PatientRecord, type PastVisit } from './patient-record';
+
+interface PatientHistory {
+  allergies: string | null;
+  chronicConditions: string | null;
+  bloodType: string | null;
+  appointments: PastVisit[];
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +57,20 @@ export default async function MyClinicPage({
   const selected = selectedId
     ? await api<AppointmentDetail>(`/appointments/${selectedId}`).catch(() => null)
     : null;
+  const history = selected
+    ? await api<PatientHistory>(`/patients/${selected.patient.id}`).catch(() => null)
+    : null;
+  // Earlier visits only: today's is the one being written, and a visit that
+  // never happened has nothing to say.
+  const pastVisits = history
+    ? history.appointments.filter(
+        (visit) =>
+          visit.id !== selected?.id &&
+          visit.scheduledAt < (selected?.scheduledAt ?? '') &&
+          visit.status !== 'CANCELLED' &&
+          visit.status !== 'NO_SHOW',
+      )
+    : [];
 
   const counts = {
     total: mine.items.length,
@@ -83,43 +105,77 @@ export default async function MyClinicPage({
       </section>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">
-        <Card className="self-start">
-          <CardHeader icon="calendar" title={t.myAppointments} subtitle={`${counts.total}`} />
-          {mine.items.length === 0 ? (
-            <EmptyState message={t.clinicClosed} hint={t.nextWorkingDay} />
-          ) : (
-            <ul className="divide-y divide-line">
-              {mine.items.map((appointment) => {
-                const active = appointment.id === selectedId;
-                return (
-                  <li key={appointment.id}>
-                    <Link
-                      prefetch={false}
-                      href={`/my-clinic?date=${date}&selected=${appointment.id}`}
-                      className={`flex items-center gap-3 px-5 py-3 transition ${
-                        active ? 'bg-[color:var(--color-brand-soft)]' : 'hover:bg-subtle'
-                      }`}
-                    >
-                      <span className="w-12 shrink-0 text-sm font-bold tabular-nums">
-                        {formatTime(appointment.scheduledAt, timeZone, locale)}
-                      </span>
-                      <Avatar name={appointment.patient.fullName} size="sm" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">
-                          {appointment.patient.fullName}
+        <div className="space-y-4 self-start">
+          <Card>
+            <CardHeader icon="calendar" title={t.myAppointments} subtitle={`${counts.total}`} />
+            {mine.items.length === 0 ? (
+              <EmptyState message={t.clinicClosed} hint={t.nextWorkingDay} />
+            ) : (
+              <ul className="divide-y divide-line">
+                {mine.items.map((appointment) => {
+                  const active = appointment.id === selectedId;
+                  return (
+                    <li key={appointment.id}>
+                      <Link
+                        prefetch={false}
+                        href={`/my-clinic?date=${date}&selected=${appointment.id}`}
+                        className={`flex items-center gap-3 px-5 py-3 transition ${
+                          active ? 'bg-[color:var(--color-brand-soft)]' : 'hover:bg-subtle'
+                        }`}
+                      >
+                        <span className="w-12 shrink-0 text-sm font-bold tabular-nums">
+                          {formatTime(appointment.scheduledAt, timeZone, locale)}
                         </span>
-                        <span className="block truncate text-xs text-muted">
-                          {appointment.visitType?.name ?? ''} · {appointment.clinic.name}
+                        <Avatar name={appointment.patient.fullName} size="sm" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">
+                            {appointment.patient.fullName}
+                          </span>
+                          <span className="block truncate text-xs text-muted">
+                            {appointment.visitType?.name ?? ''} · {appointment.clinic.name}
+                          </span>
                         </span>
-                      </span>
-                      <StatusPill status={appointment.status} locale={locale} />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+                        <StatusPill status={appointment.status} locale={locale} />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          {selected && history && (
+            <PatientRecord
+              appointment={selected}
+              patient={history}
+              visits={pastVisits}
+              locale={locale}
+              timeZone={timeZone}
+              labels={{
+                medicalHistory: t.medicalHistory,
+                allergies: t.allergies,
+                chronicConditions: t.chronicConditions,
+                bloodType: t.bloodType,
+                noneRecorded: t.noneRecorded,
+                vitals: t.vitals,
+                optional: t.optional,
+                heightCm: t.heightCm,
+                weightKg: t.weightKg,
+                bloodPressure: t.bloodPressure,
+                bmi: t.bmi,
+                saveVitals: t.saveVitals,
+                vitalsSaved: t.vitalsSaved,
+                lastRecorded: t.lastRecorded,
+                previousVisits: t.previousVisits,
+                noPreviousVisits: t.noPreviousVisits,
+              showAllVisits: t.showAllVisits,
+              showFewerVisits: t.showFewerVisits,
+                diagnosis: t.diagnosis,
+                medications: t.medications,
+              }}
+            />
           )}
-        </Card>
+        </div>
 
         {selected ? (
           <VisitPanel
@@ -137,6 +193,7 @@ export default async function MyClinicPage({
               startVisit: t.startVisit2,
               completeVisit: t.completeVisit,
               clinicalNotes: t.clinicalNotes,
+              diagnosis: t.diagnosis,
               medications: t.medications,
               itemsUsed: t.itemsUsed,
               addUsedItem: t.addUsedItem,

@@ -473,6 +473,15 @@ model Appointment {
   insuranceProvider  String?
   insuranceExpiry    DateTime?         @db.Date
   notes              String?
+  /// What the clinician concluded at this visit. Free text, like allergies
+  /// and chronic conditions, until a coded terminology is chosen.
+  diagnosis          String?
+  /// Optional vitals taken at the visit. Kept per visit rather than on the
+  /// patient, so the record shows how they changed over time.
+  heightCm           Decimal?          @db.Decimal(5, 1)
+  weightKg           Decimal?          @db.Decimal(5, 1)
+  bpSystolic         Int?
+  bpDiastolic        Int?
   /// Set when the visit arrived through a referral from another doctor.
   referredByDoctorId String?           @db.Uuid
   /// What the bill was reduced by, kept beside the fee so an invoice can

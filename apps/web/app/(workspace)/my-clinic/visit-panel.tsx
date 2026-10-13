@@ -20,6 +20,7 @@ export interface VisitLabels {
   startVisit: string;
   completeVisit: string;
   clinicalNotes: string;
+  diagnosis: string;
   medications: string;
   itemsUsed: string;
   addUsedItem: string;
@@ -63,6 +64,7 @@ export function VisitPanel({
   // same text the clinician has been typing.
   const [notes, setNotes] = useState(appointment.notes ?? '');
   const [medication, setMedication] = useState(appointment.medication ?? '');
+  const [diagnosis, setDiagnosis] = useState(appointment.diagnosis ?? '');
   const [closing, setClosing] = useState(false);
 
   const [saveState, saveAction, saving] = useActionState(saveClinicalAction, null);
@@ -70,7 +72,8 @@ export function VisitPanel({
   useEffect(() => {
     setNotes(appointment.notes ?? '');
     setMedication(appointment.medication ?? '');
-  }, [appointment.id, appointment.notes, appointment.medication]);
+    setDiagnosis(appointment.diagnosis ?? '');
+  }, [appointment.id, appointment.notes, appointment.medication, appointment.diagnosis]);
 
   const cancelled = appointment.status === 'CANCELLED';
   const finished = appointment.status === 'DONE' || cancelled;
@@ -112,6 +115,18 @@ export function VisitPanel({
         {/* Notes save on their own, at any point in the visit. */}
         <form action={saveAction} className="space-y-4">
           <input type="hidden" name="appointmentId" value={appointment.id} />
+
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold">{labels.diagnosis}</span>
+            <input
+              name="diagnosis"
+              value={diagnosis}
+              maxLength={1000}
+              onChange={(event) => setDiagnosis(event.target.value)}
+              disabled={cancelled}
+              className={field}
+            />
+          </label>
 
           <label className="block">
             <span className="mb-1.5 block text-sm font-semibold">{labels.clinicalNotes}</span>
@@ -192,6 +207,7 @@ export function VisitPanel({
           stock={stock}
           notes={notes}
           medication={medication}
+          diagnosis={diagnosis}
           canRecord={canRecord}
           labels={labels}
           onClose={() => setClosing(false)}
@@ -210,6 +226,7 @@ function CompleteDialog({
   stock,
   notes,
   medication,
+  diagnosis,
   canRecord,
   labels,
   onClose,
@@ -218,6 +235,7 @@ function CompleteDialog({
   stock: StockLine[];
   notes: string;
   medication: string;
+  diagnosis: string;
   canRecord: boolean;
   labels: VisitLabels;
   onClose: () => void;
@@ -258,6 +276,7 @@ function CompleteDialog({
           <input type="hidden" name="appointmentId" value={appointment.id} />
           <input type="hidden" name="notes" value={notes} />
           <input type="hidden" name="medication" value={medication} />
+          <input type="hidden" name="diagnosis" value={diagnosis} />
           <input type="hidden" name="items" value={JSON.stringify(lines)} />
 
           {canRecord ? (
