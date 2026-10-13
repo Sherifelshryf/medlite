@@ -284,6 +284,32 @@ describe('Audit trail isolation (e2e)', () => {
   it('requires authentication', async () => {
     await request(app.getHttpServer()).get('/v1/audit-logs').expect(401);
   });
+
+  // The ValidationPipe turns the body into a DTO instance carrying every
+  // declared property, so the entry must name only what the request sent.
+  it('names only the fields an update actually sent', async () => {
+    const patient = await prisma.patient.findFirstOrThrow({
+      where: { providerId: providerAId, isActive: true },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    // Re-sending the current name leaves the record exactly as it was.
+    await request(app.getHttpServer())
+      .patch(`/v1/patients/${patient.id}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ fullName: patient.fullName })
+      .expect(200);
+
+    const entry = await prisma.auditLog.findFirstOrThrow({
+      where: { providerId: providerAId, action: 'patient.updated', entityId: patient.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    try {
+      expect(entry.metadata).toEqual({ fields: ['fullName'] });
+    } finally {
+      await prisma.auditLog.delete({ where: { id: entry.id } });
+    }
+  });
 });
 
 /**
