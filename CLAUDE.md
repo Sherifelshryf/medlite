@@ -16,7 +16,7 @@ right-to-left support.
 | `apps/web` | Next.js 15 (App Router) with Tailwind 4. Port 3000, **basePath `/app`**: open `http://localhost:3000/app`. |
 | `docs/` | `DEVELOPMENT.md` (setup and conventions) and `SECURITY.md` are accurate. `STATUS.md` and `PROJECT-LOG.md` are history: they predate the frontend. |
 | `index.html`, `src/` | An old static prototype. It is not the app; ignore it. |
-| `deploy.sh`, `nginx-teamorion.conf`, `infra/nginx-teamorion.conf` | **Stale.** The `teamorion.tech` domain and its server are gone, so there is no live deployment. |
+| `deploy.sh`, `nginx-teamorion.conf`, `infra/nginx-teamorion.conf` | **Stale.** The `teamorion.tech` domain and its server are gone. Hosting is now on Vercel (below). |
 
 `README.md` has the role/permission matrix and the demo accounts.
 
@@ -119,5 +119,31 @@ On the doctor's **My appointments** page (`apps/web/app/(workspace)/my-clinic/`)
   is also stale: Packages and Reports are built, and
   `(workspace)/module-placeholder.tsx` is unused.
 - `README.md`, `deploy.sh`, and the nginx configs still reference
-  `teamorion.tech`. There is no hosting yet, so any deployment work starts
-  from scratch.
+  `teamorion.tech`, which is gone.
+
+## Hosting (Vercel)
+
+Two Vercel projects, both linked to this repo. **`master` deploys to
+production**; other branches get previews behind Vercel's login.
+
+| Project | Root | Production URL |
+| --- | --- | --- |
+| `medlite` | `apps/web` | `https://medlite-ten.vercel.app` (opens at `/app`) |
+| `medlite-api` | `apps/api` | `https://medlite-api-sherifelshryfs-projects.vercel.app/v1` |
+
+- **Database:** Neon (Frankfurt), connected to `medlite-api` from the Vercel
+  dashboard; the Neon org is Vercel-managed, so it can't be created from the
+  Neon API. Production builds run `scripts/migrate-on-deploy.sh`, so a
+  merged migration goes live with the code. Previews never migrate.
+- **Documents:** a private Vercel Blob store (`medlite-documents`).
+  `StorageService` uses it whenever `BLOB_READ_WRITE_TOKEN` is set; locally
+  it uses the disk. Uploads are capped at 4 MB (Vercel's body limit is 4.5).
+- **Env:** the API has `JWT_*`, `WEB_ORIGIN`, `WEB_PROXY_KEY` and the
+  database/Blob vars; the web app has `API_INTERNAL_URL`, `WEB_PROXY_KEY` and
+  `DEMO_MODE=false`. `WEB_PROXY_KEY` must match on both: it is how the API
+  trusts the browser IP the web app forwards for rate limiting.
+- **Private, not a demo:** production was seeded once with `SEED_PASSWORD`,
+  not the README password. Never run the seed against production again: it
+  deletes and recreates every appointment.
+- Cloud sessions can't reach Postgres on port 5432. Use the Neon MCP tools,
+  or Neon's HTTPS SQL endpoint, to inspect the production database.
