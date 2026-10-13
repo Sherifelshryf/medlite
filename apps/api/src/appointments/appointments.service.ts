@@ -441,11 +441,12 @@ export class AppointmentsService {
       throw new ConflictException('This appointment was cancelled.');
     }
 
-    // A blood pressure is one reading: half of it is not worth keeping.
+    // A blood pressure is one reading: half of it is not worth keeping. Both
+    // halves are sent together, as numbers or as null to clear it; otherwise a
+    // lone null would wipe one number and leave the other behind.
     if (dto.bpSystolic !== undefined || dto.bpDiastolic !== undefined) {
-      const hasSystolic = dto.bpSystolic != null;
-      const hasDiastolic = dto.bpDiastolic != null;
-      if (hasSystolic !== hasDiastolic) {
+      const bothSent = dto.bpSystolic !== undefined && dto.bpDiastolic !== undefined;
+      if (!bothSent || (dto.bpSystolic === null) !== (dto.bpDiastolic === null)) {
         throw new BadRequestException('Blood pressure needs both numbers, for example 120/80.');
       }
       if (dto.bpSystolic != null && dto.bpDiastolic != null && dto.bpSystolic <= dto.bpDiastolic) {
