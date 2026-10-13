@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, sentFields } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
 import { InventoryMovement } from '../generated/prisma/enums';
@@ -208,7 +208,7 @@ export class InventoryService {
       action: 'inventory.item_updated',
       entityType: 'inventory_item',
       entityId: id,
-      metadata: { fields: Object.keys(dto) },
+      metadata: { fields: sentFields(dto) },
     });
 
     return this.findOne(user, id);

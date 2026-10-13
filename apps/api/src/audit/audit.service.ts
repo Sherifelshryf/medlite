@@ -12,6 +12,18 @@ export interface AuditEntry {
   userAgent?: string | null;
 }
 
+/**
+ * The fields an update request actually sent. The global ValidationPipe
+ * transforms the body into a DTO instance on which every declared property
+ * exists, undefined when absent, so a bare Object.keys(dto) would claim the
+ * request touched all of them.
+ */
+export function sentFields(dto: object): string[] {
+  return Object.entries(dto)
+    .filter(([, value]) => value !== undefined)
+    .map(([key]) => key);
+}
+
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);

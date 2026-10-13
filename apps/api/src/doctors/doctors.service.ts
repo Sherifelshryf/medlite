@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, sentFields } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
 import { AppointmentStatus } from '../generated/prisma/enums';
@@ -196,7 +196,7 @@ export class DoctorsService {
       action: 'doctor.updated',
       entityType: 'doctor',
       entityId: id,
-      metadata: { fields: Object.keys(dto) },
+      metadata: { fields: sentFields(dto) },
     });
 
     return this.findOne(user, id);
