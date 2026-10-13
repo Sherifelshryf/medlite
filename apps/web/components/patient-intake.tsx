@@ -44,7 +44,7 @@ const INSURERS = [
 ];
 
 /** Must match BLOOD_TYPES in the API's patient DTO, which rejects anything else. */
-const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export function PatientIntakeFields({ labels }: { labels: IntakeLabels }) {
   // Cover that cannot be dated or evidenced cannot be checked at the desk, so

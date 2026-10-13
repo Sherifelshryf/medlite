@@ -209,6 +209,39 @@ export async function clearInsuranceAction(patientId: string): Promise<{ error?:
   return {};
 }
 
+/**
+ * Allergies, blood type, and chronic conditions, which are often learnt after
+ * registration. Every field is sent, and an emptied one goes as null so the
+ * record says "none recorded" again rather than keeping an empty string.
+ */
+export async function saveMedicalDetailsAction(
+  _prev: { error?: string; ok?: boolean } | null,
+  form: FormData,
+): Promise<{ error?: string; ok?: boolean }> {
+  const patientId = String(form.get('patientId') ?? '');
+  if (!patientId) return { error: 'Missing patient.' };
+
+  const value = (key: string) => String(form.get(key) ?? '').trim() || null;
+
+  try {
+    await api(`/patients/${patientId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        allergies: value('allergies'),
+        bloodType: value('bloodType'),
+        chronicConditions: value('chronicConditions'),
+      }),
+    });
+  } catch (error) {
+    return { error: error instanceof ApiError ? error.message : 'Could not save the medical details.' };
+  }
+
+  // The doctor's medical history card reads the same record.
+  revalidatePath('/patients');
+  revalidatePath('/my-clinic');
+  return { ok: true };
+}
+
 export async function deleteDocumentAction(
   patientId: string,
   documentId: string,

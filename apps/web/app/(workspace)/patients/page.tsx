@@ -9,6 +9,7 @@ import { Icon } from '@/components/icons';
 import { Avatar, Card, CardHeader, Code, EmptyState, PageHeaderCard, StatusPill } from '@/components/ui';
 import { PatientSearch } from './patient-search';
 import { InsuranceControls, RemoveDocumentButton } from './insurance-controls';
+import { MedicalDetailsControls } from './medical-details';
 import { RemovePatient } from './remove-patient';
 import { UploadDocument } from './upload-document';
 
@@ -201,6 +202,25 @@ export default async function PatientsPage({
                     value={selected.referredByDoctor?.fullName ?? selected.referredByText ?? '—'}
                   />
                 </div>
+
+                {canEdit && (
+                  <MedicalDetailsControls
+                    key={selected.id}
+                    patientId={selected.id}
+                    allergies={selected.allergies}
+                    bloodType={selected.bloodType}
+                    chronicConditions={selected.chronicConditions}
+                    labels={{
+                      edit: t.editMedicalDetails,
+                      allergies: t.allergies,
+                      bloodType: t.bloodType,
+                      bloodTypeUnknown: t.bloodTypeUnknown,
+                      chronicConditions: t.chronicConditions,
+                      save: t.save,
+                      cancel: t.cancel2,
+                    }}
+                  />
+                )}
               </div>
             </Card>
 
