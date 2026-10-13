@@ -547,6 +547,49 @@ describe('Role privileges (e2e)', () => {
       await prisma.patient.delete({ where: { id: created.body.id } });
     });
 
+    /**
+     * Allergies and blood type are often learnt after registration, so the
+     * desk has to be able to add, correct, and clear them on the record.
+     */
+    it('keeps allergies and blood type current after registration', async () => {
+      const created = await api()
+        .post('/v1/patients')
+        .set('Authorization', `Bearer ${secretaryToken}`)
+        .send({
+          fullName: 'Medical Details Test',
+          mobile: `0156${Date.now().toString().slice(-7)}`,
+          allergies: 'Penicillin',
+          bloodType: 'A+',
+        })
+        .expect(201);
+      const id = created.body.id;
+      const edit = (body: Record<string, unknown>) =>
+        api().patch(`/v1/patients/${id}`).set('Authorization', `Bearer ${secretaryToken}`).send(body);
+
+      try {
+        expect(created.body).toMatchObject({ allergies: 'Penicillin', bloodType: 'A+' });
+
+        const changed = await edit({ allergies: 'Penicillin, Peanuts', bloodType: 'O-' }).expect(200);
+        expect(changed.body).toMatchObject({ allergies: 'Penicillin, Peanuts', bloodType: 'O-' });
+
+        // A field left out is left alone.
+        const renamed = await edit({ fullName: 'Medical Details Renamed' }).expect(200);
+        expect(renamed.body).toMatchObject({ allergies: 'Penicillin, Peanuts', bloodType: 'O-' });
+
+        // Only the eight ABO/Rh values; an empty string is not "unknown".
+        for (const bloodType of ['C+', 'a+', 'O', '']) {
+          await edit({ bloodType }).expect(400);
+        }
+        await edit({ allergies: 'x'.repeat(501) }).expect(400);
+
+        // null is how the form says "no longer known".
+        const cleared = await edit({ allergies: null, bloodType: null }).expect(200);
+        expect(cleared.body).toMatchObject({ allergies: null, bloodType: null });
+      } finally {
+        await prisma.patient.delete({ where: { id } });
+      }
+    });
+
     it('reads inventory but cannot change it', async () => {
       await api().get('/v1/inventory').set('Authorization', `Bearer ${secretaryToken}`).expect(200);
       await api()

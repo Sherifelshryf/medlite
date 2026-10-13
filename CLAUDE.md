@@ -107,10 +107,12 @@ On the doctor's **My appointments** page (`apps/web/app/(workspace)/my-clinic/`)
 
 ## Known gaps and good next steps
 
-- Allergies and blood type are captured only at registration (in the shared
-  `components/patient-intake.tsx`). There is no form to edit them afterwards;
-  the API's `PATCH /v1/patients/:id` accepts them. Blood type is limited to
-  the 8 ABO/Rh values (`BLOOD_TYPES` in the patient DTO).
+- Allergies and blood type are captured at registration (the shared
+  `components/patient-intake.tsx`) and edited afterwards, with chronic
+  conditions, from the Patients page (`patients/medical-details.tsx`), by
+  anyone with `patient:update`. Doctors can't edit them: they have
+  `patient:view` only. Blood type is limited to the 8 ABO/Rh values
+  (`BLOOD_TYPES` in the patient DTO, mirrored in `patient-intake.tsx`).
 - The Patients page and the reservations detail panel don't show diagnosis or
   vitals yet.
 - There is no screen to edit doctor schedules. The README's "Not built" section
