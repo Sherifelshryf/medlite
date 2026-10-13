@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, sentFields } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
 import type {
@@ -112,7 +112,7 @@ export class PackagesService {
       action: 'package.updated',
       entityType: 'package',
       entityId: id,
-      metadata: { fields: Object.keys(dto) },
+      metadata: { fields: sentFields(dto) },
     });
 
     return this.findOne(user, id);

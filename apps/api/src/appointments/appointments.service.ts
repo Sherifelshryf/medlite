@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AuditService } from '../audit/audit.service';
+import { AuditService, sentFields } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthUser } from '../common/types/auth-user';
 import { AppointmentStatus, InventoryMovement, PaymentMethod } from '../generated/prisma/enums';
@@ -300,7 +300,7 @@ export class AppointmentsService {
       action: 'appointment.updated',
       entityType: 'appointment',
       entityId: id,
-      metadata: { fields: Object.keys(dto) },
+      metadata: { fields: sentFields(dto) },
     });
 
     return this.findOne(user, id);
@@ -473,7 +473,7 @@ export class AppointmentsService {
       action: 'appointment.clinical_recorded',
       entityType: 'appointment',
       entityId: id,
-      metadata: { fields: Object.keys(dto) },
+      metadata: { fields: sentFields(dto) },
     });
 
     return this.findOne(user, id);
