@@ -14,6 +14,9 @@ export interface IntakeLabels {
   dateOfBirth: string;
   mobile: string;
   chronicConditions: string;
+  allergies: string;
+  bloodType: string;
+  bloodTypeUnknown: string;
   insurance: string;
   insuranceExpiry: string;
   insuranceCard: string;
@@ -39,6 +42,9 @@ const INSURERS = [
   'Allianz Egypt',
   'GIG Egypt',
 ];
+
+/** Must match BLOOD_TYPES in the API's patient DTO, which rejects anything else. */
+const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export function PatientIntakeFields({ labels }: { labels: IntakeLabels }) {
   // Cover that cannot be dated or evidenced cannot be checked at the desk, so
@@ -87,6 +93,24 @@ export function PatientIntakeFields({ labels }: { labels: IntakeLabels }) {
       <Labelled label={labels.chronicConditions}>
         <input name="chronicConditions" placeholder="e.g. Hypertension, Asthma" className={field} />
       </Labelled>
+
+      <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+        <Labelled label={labels.allergies}>
+          <input name="allergies" placeholder="e.g. Penicillin, Peanuts" className={field} />
+        </Labelled>
+        <Labelled label={labels.bloodType}>
+          {/* Usually unknown at the desk, so "not known" is the default rather
+              than a forced choice. */}
+          <select name="bloodType" defaultValue="" className={field}>
+            <option value="">{labels.bloodTypeUnknown}</option>
+            {BLOOD_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
+        </Labelled>
+      </div>
 
       <div className="rounded-lg border border-line bg-subtle p-4">
         <Labelled label={labels.insurance}>

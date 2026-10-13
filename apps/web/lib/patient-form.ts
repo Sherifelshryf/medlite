@@ -41,7 +41,7 @@ export async function createPatientFromForm(form: FormData): Promise<IntakeResul
   if (insurer && !hasCard) return { error: 'Attach a photo or PDF of the insurance card.' };
 
   const body: Record<string, unknown> = { fullName, mobile, dateOfBirth: dob };
-  for (const key of ['fullNameAr', 'gender', 'chronicConditions'] as const) {
+  for (const key of ['fullNameAr', 'gender', 'chronicConditions', 'allergies', 'bloodType'] as const) {
     const value = text(form, key);
     if (value) body[key] = value;
   }

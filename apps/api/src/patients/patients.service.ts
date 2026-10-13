@@ -154,6 +154,8 @@ export class PatientsService {
         insuranceDiscount: dto.insuranceDiscount ?? null,
         notes: dto.notes ?? null,
         chronicConditions: dto.chronicConditions ?? null,
+        allergies: dto.allergies ?? null,
+        bloodType: dto.bloodType ?? null,
       },
     });
 
@@ -185,6 +187,8 @@ export class PatientsService {
         ...(dto.fullName !== undefined && { fullName: dto.fullName }),
         ...(dto.fullNameAr !== undefined && { fullNameAr: dto.fullNameAr }),
         ...(dto.chronicConditions !== undefined && { chronicConditions: dto.chronicConditions }),
+        ...(dto.allergies !== undefined && { allergies: dto.allergies }),
+        ...(dto.bloodType !== undefined && { bloodType: dto.bloodType }),
         ...(dto.mobile !== undefined && { mobile: dto.mobile }),
         ...(dto.ageYears !== undefined && { ageYears: dto.ageYears }),
         ...(dto.dateOfBirth !== undefined && { dateOfBirth: new Date(dto.dateOfBirth) }),

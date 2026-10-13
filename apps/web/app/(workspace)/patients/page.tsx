@@ -26,6 +26,8 @@ interface PatientDocument {
 interface PatientDetail extends PatientSummary {
   notes: string | null;
   chronicConditions: string | null;
+  allergies: string | null;
+  bloodType: string | null;
   documents: PatientDocument[];
   appointments: {
     id: string;
@@ -188,6 +190,12 @@ export default async function PatientsPage({
                     value={selected.chronicConditions ?? t.noneRecorded}
                     tone={selected.chronicConditions ? 'warn' : 'plain'}
                   />
+                  <Fact
+                    label={t.allergies}
+                    value={selected.allergies ?? t.noneRecorded}
+                    tone={selected.allergies ? 'danger' : 'plain'}
+                  />
+                  <Fact label={t.bloodType} value={selected.bloodType ?? '—'} />
                   <Fact
                     label={t.referredBy}
                     value={selected.referredByDoctor?.fullName ?? selected.referredByText ?? '—'}

@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsNumber,
   IsDateString,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -11,6 +12,9 @@ import {
   Max,
   MinLength,
 } from 'class-validator';
+
+/** ABO and Rh, written the way staff write them. Anything else is a typo. */
+export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 
 export class CreatePatientDto {
   @IsString()
@@ -60,6 +64,12 @@ export class CreatePatientDto {
 
   @IsOptional() @IsString() @MaxLength(500)
   chronicConditions?: string;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  allergies?: string;
+
+  @IsOptional() @IsIn(BLOOD_TYPES)
+  bloodType?: string;
 }
 
 export class UpdatePatientDto extends CreatePatientDto {

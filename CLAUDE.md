@@ -105,9 +105,10 @@ On the doctor's **My appointments** page (`apps/web/app/(workspace)/my-clinic/`)
 
 ## Known gaps and good next steps
 
-- The patient registration form collects chronic conditions only. The
-  `allergies` and `bloodType` columns exist but nothing fills them, so the
-  doctor's card shows "None recorded".
+- Allergies and blood type are captured only at registration (in the shared
+  `components/patient-intake.tsx`). There is no form to edit them afterwards;
+  the API's `PATCH /v1/patients/:id` accepts them. Blood type is limited to
+  the 8 ABO/Rh values (`BLOOD_TYPES` in the patient DTO).
 - The Patients page and the reservations detail panel don't show diagnosis or
   vitals yet.
 - No e2e tests cover the new diagnosis and vitals fields
