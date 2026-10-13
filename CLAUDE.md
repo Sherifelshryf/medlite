@@ -101,7 +101,9 @@ On the doctor's **My appointments** page (`apps/web/app/(workspace)/my-clinic/`)
   notes and on completion.
 - API: `POST /v1/appointments/:id/clinical` takes the new fields. `null` clears
   a vital and an omitted field leaves it unchanged. Blood pressure must be both
-  numbers, with systolic higher than diastolic.
+  numbers, with systolic higher than diastolic; its two halves are always sent
+  together, as numbers or both `null` to clear. Covered by the "diagnosis and
+  vitals" block in `apps/api/test/appointments.e2e-spec.ts`.
 
 ## Known gaps and good next steps
 
@@ -111,8 +113,6 @@ On the doctor's **My appointments** page (`apps/web/app/(workspace)/my-clinic/`)
   the 8 ABO/Rh values (`BLOOD_TYPES` in the patient DTO).
 - The Patients page and the reservations detail panel don't show diagnosis or
   vitals yet.
-- No e2e tests cover the new diagnosis and vitals fields
-  (`apps/api/test/appointments.e2e-spec.ts` is the place).
 - There is no screen to edit doctor schedules. The README's "Not built" section
   is also stale: Packages and Reports are built, and
   `(workspace)/module-placeholder.tsx` is unused.

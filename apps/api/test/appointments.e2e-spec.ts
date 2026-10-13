@@ -521,6 +521,192 @@ describe('Appointments (e2e)', () => {
     });
   });
 
+  /**
+   * What the doctor concluded and measured at a visit. Kept per visit so the
+   * patient's history shows how the readings moved, which only works if a
+   * partial save never wipes what was already written.
+   */
+  describe('diagnosis and vitals', () => {
+    let doctorToken: string;
+    let id: string;
+
+    const clinical = (body: Record<string, unknown>, token = doctorToken, target = id) =>
+      api()
+        .post(`/v1/appointments/${target}/clinical`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body);
+
+    beforeAll(async () => {
+      doctorToken = await login('ahmed.saleh@care-clinic.test');
+      // The day's last slot, so this stays among the recent visits the
+      // patient record returns however many the rest of the suite books.
+      const res = await book(tokenA, baseBooking(slots[slots.length - 1].start)).expect(201);
+      id = track(res.body.id);
+    });
+
+    it('records a diagnosis with the vitals taken', async () => {
+      const res = await clinical({
+        diagnosis: 'Contact dermatitis',
+        heightCm: 172.5,
+        weightKg: 70,
+        bpSystolic: 120,
+        bpDiastolic: 80,
+      }).expect(201);
+
+      expect(res.body.diagnosis).toBe('Contact dermatitis');
+      // Decimals cross the API as strings so no precision is lost on the way.
+      expect(res.body.heightCm).toBe('172.5');
+      expect(res.body.weightKg).toBe('70');
+      expect(res.body.bpSystolic).toBe(120);
+      expect(res.body.bpDiastolic).toBe(80);
+    });
+
+    it('leaves anything not sent as it was', async () => {
+      const res = await clinical({ notes: 'Rash on both forearms' }).expect(201);
+
+      expect(res.body.notes).toBe('Rash on both forearms');
+      expect(res.body.diagnosis).toBe('Contact dermatitis');
+      expect(res.body.heightCm).toBe('172.5');
+      expect(res.body.bpSystolic).toBe(120);
+    });
+
+    it('clears a vital sent as null, and only that one', async () => {
+      const res = await clinical({ heightCm: null }).expect(201);
+
+      expect(res.body.heightCm).toBeNull();
+      expect(res.body.weightKg).toBe('70');
+      expect(res.body.bpSystolic).toBe(120);
+      expect(res.body.bpDiastolic).toBe(80);
+    });
+
+    it('clears a blood pressure as one reading', async () => {
+      const res = await clinical({ bpSystolic: null, bpDiastolic: null }).expect(201);
+      expect(res.body.bpSystolic).toBeNull();
+      expect(res.body.bpDiastolic).toBeNull();
+
+      await clinical({ bpSystolic: 130, bpDiastolic: 85 }).expect(201);
+    });
+
+    it('refuses half a blood pressure, including half a clear', async () => {
+      for (const body of [
+        { bpSystolic: 120 },
+        { bpDiastolic: 80 },
+        { bpSystolic: 120, bpDiastolic: null },
+        { bpSystolic: null },
+        { bpDiastolic: null },
+      ]) {
+        const res = await clinical(body).expect(400);
+        expect(res.body.message).toMatch(/both numbers/i);
+      }
+
+      // Whatever was refused left the stored reading whole.
+      const stored = await prisma.appointment.findUniqueOrThrow({ where: { id } });
+      expect(stored.bpSystolic).toBe(130);
+      expect(stored.bpDiastolic).toBe(85);
+    });
+
+    it('refuses a blood pressure written the wrong way round', async () => {
+      for (const body of [
+        { bpSystolic: 80, bpDiastolic: 120 },
+        { bpSystolic: 90, bpDiastolic: 90 },
+      ]) {
+        const res = await clinical(body).expect(400);
+        expect(res.body.message).toMatch(/higher one/i);
+      }
+    });
+
+    it('refuses readings no person could have', async () => {
+      for (const body of [
+        { heightCm: 20 },
+        { heightCm: 300 },
+        { heightCm: 172.55 },
+        { weightKg: 0 },
+        { weightKg: 500 },
+        { bpSystolic: 120.5, bpDiastolic: 80 },
+        { bpSystolic: 400, bpDiastolic: 80 },
+        { bpSystolic: 120, bpDiastolic: 10 },
+        { heightCm: '172' },
+        { diagnosis: 'x'.repeat(1001) },
+      ]) {
+        await clinical(body).expect(400);
+      }
+    });
+
+    it('keeps the clinical record to clinicians', async () => {
+      // An administrator can close a visit but not write it up.
+      await clinical({ diagnosis: 'Overwritten' }, tokenA).expect(403);
+      await clinical({ weightKg: 71 }, receptionToken).expect(403);
+      await api()
+        .post(`/v1/appointments/${id}/clinical`)
+        .send({ diagnosis: 'Overwritten' })
+        .expect(401);
+
+      const stored = await prisma.appointment.findUniqueOrThrow({ where: { id } });
+      expect(stored.diagnosis).toBe('Contact dermatitis');
+    });
+
+    it('hides another provider’s visit', async () => {
+      const doctorB = await login('laila.abdel.rahman@nile-medical.test');
+      await clinical({ diagnosis: 'Overwritten' }, doctorB).expect(404);
+
+      const stored = await prisma.appointment.findUniqueOrThrow({ where: { id } });
+      expect(stored.diagnosis).toBe('Contact dermatitis');
+    });
+
+    it('refuses to write up a cancelled visit', async () => {
+      const res = await book(tokenA, baseBooking(slots[slots.length - 5].start)).expect(201);
+      const cancelled = track(res.body.id);
+      await api()
+        .post(`/v1/appointments/${cancelled}/cancel`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ reason: 'Patient called to cancel' })
+        .expect(201);
+
+      await clinical({ diagnosis: 'Never seen' }, doctorToken, cancelled).expect(409);
+    });
+
+    it('saves the diagnosis with the visit when it is completed', async () => {
+      const res = await book(tokenA, baseBooking(slots[slots.length - 9].start)).expect(201);
+      const visit = track(res.body.id);
+      await api()
+        .post(`/v1/appointments/${visit}/paid`)
+        .set('Authorization', `Bearer ${receptionToken}`)
+        .send({ method: 'CASH' })
+        .expect(201);
+
+      const done = await api()
+        .post(`/v1/appointments/${visit}/complete`)
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .send({ notes: 'Reviewed', diagnosis: 'Eczema' })
+        .expect(201);
+      expect(done.body.status).toBe('DONE');
+      expect(done.body.diagnosis).toBe('Eczema');
+
+      // Writing up continues after the visit is closed.
+      const amended = await clinical({ diagnosis: 'Atopic eczema', weightKg: 68.4 }, doctorToken, visit)
+        .expect(201);
+      expect(amended.body.diagnosis).toBe('Atopic eczema');
+      expect(amended.body.weightKg).toBe('68.4');
+    });
+
+    /** The doctor's medical history card reads visits through the patient. */
+    it('shows up in the patient’s visit history', async () => {
+      const res = await api()
+        .get(`/v1/patients/${patientAId}`)
+        .set('Authorization', `Bearer ${doctorToken}`)
+        .expect(200);
+
+      const visit = res.body.appointments.find((a: { id: string }) => a.id === id);
+      expect(visit).toMatchObject({
+        diagnosis: 'Contact dermatitis',
+        heightCm: null,
+        weightKg: '70',
+        bpSystolic: 130,
+        bpDiastolic: 85,
+      });
+    });
+  });
+
   describe('permissions', () => {
     it('lets a receptionist book and cancel', async () => {
       const res = await book(receptionToken, baseBooking(slots[22].start)).expect(201);
