@@ -96,7 +96,7 @@ export class DocumentsService {
       metadata: { patientId },
     });
 
-    return { document, stream: this.storage.stream(document.storageKey) };
+    return { document, stream: await this.storage.stream(document.storageKey) };
   }
 
   async remove(user: AuthUser, patientId: string, documentId: string): Promise<void> {
