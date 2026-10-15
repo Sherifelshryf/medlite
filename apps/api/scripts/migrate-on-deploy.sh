@@ -19,3 +19,8 @@ if [ -z "$DATABASE_URL_UNPOOLED" ] && [ -z "$DATABASE_URL" ]; then
 fi
 
 prisma migrate deploy
+
+# A fresh database gets its first data here; see seed-if-empty.cjs.
+if [ -n "$SEED_PASSWORD" ]; then
+  node scripts/seed-if-empty.cjs
+fi
