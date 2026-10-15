@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { getOptionsToken } from '@nestjs/throttler';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { applyGlobalPrefix } from '../src/common/global-prefix';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 const EMAIL = 'admin@care-clinic.test';
@@ -16,7 +17,7 @@ describe('Authentication (e2e)', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
-    app.setGlobalPrefix('v1');
+    applyGlobalPrefix(app);
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
     await app.init();
     prisma = app.get(PrismaService);
@@ -29,6 +30,13 @@ describe('Authentication (e2e)', () => {
   it('reports health without authentication', async () => {
     const res = await request(app.getHttpServer()).get('/v1/health').expect(200);
     expect(res.body.database).toBe('up');
+  });
+
+  it('answers the bare domain with a pointer, not a 404', async () => {
+    const res = await request(app.getHttpServer()).get('/').expect(200);
+    expect(res.body).toEqual({ service: 'medlite-api', api: '/v1', health: '/v1/health' });
+    // Only GET / is outside the prefix; everything else still needs /v1.
+    await request(app.getHttpServer()).get('/health').expect(404);
   });
 
   it('issues tokens for valid credentials', async () => {

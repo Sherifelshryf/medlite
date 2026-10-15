@@ -3,11 +3,12 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { applyGlobalPrefix } from './common/global-prefix';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  app.setGlobalPrefix('v1');
+  applyGlobalPrefix(app);
   app.use(cookieParser());
   // Behind a proxy (Nginx, or Vercel's edge), so the real client IP drives
   // rate limiting.
