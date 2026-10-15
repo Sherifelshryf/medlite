@@ -131,10 +131,17 @@ production**; other branches get previews behind Vercel's login.
 | `medlite` | `apps/web` | `https://medlite-ten.vercel.app` (opens at `/app`) |
 | `medlite-api` | `apps/api` | `https://medlite-api-sherifelshryfs-projects.vercel.app/v1` |
 
-- **Database:** Neon (Frankfurt), connected to `medlite-api` from the Vercel
-  dashboard; the Neon org is Vercel-managed, so it can't be created from the
-  Neon API. Production builds run `scripts/migrate-on-deploy.sh`, so a
-  merged migration goes live with the code. Previews never migrate.
+- **Database:** Supabase project `medlite` (ref `cgckxykwidhdthbtpgsi`,
+  Frankfurt, free plan: it pauses after 7 days without activity). The app
+  connects as its own role `medlite`, which owns every table; Supabase's
+  `anon`/`authenticated` API roles have no grants on them. Vercel's IPv4-only
+  functions can't reach the IPv6 direct host, so both URLs go through the
+  pooler (`aws-1-eu-central-1.pooler.supabase.com`): `DATABASE_URL` is the
+  transaction pooler (6543, `sslmode=no-verify` because node-pg would verify
+  against Supabase's private CA) and `DATABASE_URL_UNPOOLED` the session
+  pooler (5432) for migrations. Production builds run
+  `scripts/migrate-on-deploy.sh`, so a merged migration goes live with the
+  code. Previews never migrate.
 - **Documents:** a private Vercel Blob store (`medlite-documents`).
   `StorageService` uses it whenever `BLOB_READ_WRITE_TOKEN` is set; locally
   it uses the disk. Uploads are capped at 4 MB (Vercel's body limit is 4.5).
@@ -142,8 +149,10 @@ production**; other branches get previews behind Vercel's login.
   database/Blob vars; the web app has `API_INTERNAL_URL`, `WEB_PROXY_KEY` and
   `DEMO_MODE=false`. `WEB_PROXY_KEY` must match on both: it is how the API
   trusts the browser IP the web app forwards for rate limiting.
-- **Private, not a demo:** production was seeded once with `SEED_PASSWORD`,
-  not the README password. Never run the seed against production again: it
-  deletes and recreates every appointment.
-- Cloud sessions can't reach Postgres on port 5432. Use the Neon MCP tools,
-  or Neon's HTTPS SQL endpoint, to inspect the production database.
+- **Private, not a demo:** production was seeded on its first deploy by
+  `scripts/seed-if-empty.cjs`, with `SEED_PASSWORD` rather than the README
+  password. That script only seeds an empty database. Never run
+  `prisma db seed` against production yourself: it deletes and recreates
+  every appointment.
+- Cloud sessions can't reach Postgres on port 5432. Use the Supabase MCP
+  tools (`execute_sql`) to inspect the production database.
