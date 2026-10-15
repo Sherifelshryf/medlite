@@ -17,12 +17,23 @@ export class ApiError extends Error {
 /**
  * Every API call is made from this server, so without forwarding the caller's
  * address the API would see one client and rate-limit all users together.
+ *
+ * Behind Nginx, x-forwarded-for reaches the API intact. On Vercel the platform
+ * replaces it between the two apps, so the address also travels in a header
+ * the API only believes when it carries the shared WEB_PROXY_KEY.
  */
 async function clientAddress(): Promise<Record<string, string>> {
   try {
     const incoming = await headers();
     const forwarded = incoming.get('x-forwarded-for');
-    return forwarded ? { 'x-forwarded-for': forwarded } : {};
+    if (!forwarded) return {};
+
+    const key = process.env.WEB_PROXY_KEY;
+    const client = forwarded.split(',')[0].trim();
+    return {
+      'x-forwarded-for': forwarded,
+      ...(key && { 'x-medlite-client-ip': client, 'x-medlite-proxy-key': key }),
+    };
   } catch {
     return {};
   }

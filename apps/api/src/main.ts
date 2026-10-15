@@ -9,7 +9,8 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix('v1');
   app.use(cookieParser());
-  // Behind Cloudflare/Nginx, so the real client IP drives rate limiting.
+  // Behind a proxy (Nginx, or Vercel's edge), so the real client IP drives
+  // rate limiting.
   app.set('trust proxy', 1);
   app.enableCors({ origin: process.env.WEB_ORIGIN?.split(',') ?? false, credentials: true });
   app.useGlobalPipes(
@@ -17,7 +18,8 @@ async function bootstrap(): Promise<void> {
   );
   app.enableShutdownHooks();
 
-  await app.listen(Number(process.env.API_PORT ?? 4000), '0.0.0.0');
+  // Vercel assigns PORT; locally API_PORT keeps the documented 4000.
+  await app.listen(Number(process.env.PORT ?? process.env.API_PORT ?? 4000), '0.0.0.0');
 }
 
 void bootstrap();

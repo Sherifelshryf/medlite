@@ -1,11 +1,15 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { del, get, put } from '@vercel/blob';
 import { createReadStream } from 'node:fs';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { extname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 
 /**
- * Local private file storage.
+ * Private file storage: a private Vercel Blob store when deployed, the local
+ * disk otherwise.
  *
  * Files are written outside the web root and are never addressable by URL. The
  * key is generated, so nothing about the caller's filename reaches the
@@ -19,8 +23,16 @@ import { extname, join, resolve } from 'node:path';
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
   private readonly root = resolve(process.env.STORAGE_ROOT ?? '/root/nabta-provider/storage');
+  /**
+   * Serverless functions have no lasting disk, so a deployment that has a
+   * Blob store keeps files there. The store is private: nothing in it has a
+   * public URL, and every read still comes through the permission-checked
+   * route below.
+   */
+  private readonly blob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
-  static readonly MAX_BYTES = 8 * 1024 * 1024;
+  /** Vercel refuses request bodies over 4.5 MB, multipart overhead included. */
+  static readonly MAX_BYTES = 4 * 1024 * 1024;
   static readonly ALLOWED = new Set([
     'image/jpeg',
     'image/png',
@@ -45,7 +57,7 @@ export class StorageService {
       );
     }
     if (file.size > StorageService.MAX_BYTES) {
-      throw new BadRequestException('The file must be 8 MB or smaller.');
+      throw new BadRequestException('The file must be 4 MB or smaller.');
     }
     if (file.size === 0) {
       throw new BadRequestException('The file is empty.');
@@ -58,6 +70,10 @@ export class StorageService {
 
   async put(providerId: string, buffer: Buffer, mimeType: string): Promise<string> {
     const key = `${providerId}/${randomBytes(24).toString('hex')}${StorageService.EXTENSION[mimeType] ?? ''}`;
+    if (this.blob) {
+      await put(key, buffer, { access: 'private', contentType: mimeType, addRandomSuffix: false });
+      return key;
+    }
     const target = join(this.root, key);
     await mkdir(join(this.root, providerId), { recursive: true, mode: 0o700 });
     await writeFile(target, buffer, { mode: 0o600 });
@@ -69,21 +85,35 @@ export class StorageService {
    * even if a malformed key ever reached the database.
    */
   private pathFor(key: string): string {
-    const target = resolve(this.root, key);
+    const target = resolve(this.root, this.assertKey(key));
     if (!target.startsWith(this.root + '/')) {
       throw new BadRequestException('Invalid storage key.');
     }
     return target;
   }
 
-  stream(key: string): NodeJS.ReadableStream {
+  async stream(key: string): Promise<NodeJS.ReadableStream> {
+    if (this.blob) {
+      const result = await get(this.assertKey(key), { access: 'private' });
+      if (!result?.stream) throw new NotFoundException('Document not found');
+      return Readable.fromWeb(result.stream as WebReadableStream);
+    }
     return createReadStream(this.pathFor(key));
   }
 
   async remove(key: string): Promise<void> {
-    await unlink(this.pathFor(key)).catch((error) =>
+    const removal = this.blob ? del(this.assertKey(key)) : unlink(this.pathFor(key));
+    await removal.catch((error: unknown) =>
       this.logger.warn(`Could not delete ${key}: ${(error as Error).message}`),
     );
+  }
+
+  /** Keys are always "<provider uuid>/<48 hex chars><extension>". */
+  private assertKey(key: string): string {
+    if (!/^[0-9a-f-]{36}\/[0-9a-f]{48}(\.[a-z]+)?$/.test(key)) {
+      throw new BadRequestException('Invalid storage key.');
+    }
+    return key;
   }
 
   /** Exposed so the extension map stays the single source of truth. */

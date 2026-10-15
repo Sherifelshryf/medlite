@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 /**
  * Rate limiting has to key on the end user, not the socket address.
@@ -28,6 +28,25 @@ export class ScopedThrottlerGuard extends ThrottlerGuard {
     }
 
     const forwarded = headers['x-forwarded-for']?.split(',')[0]?.trim();
-    return `ip:${forwarded || (req.ip as string) || 'unknown'}`;
+    return `ip:${vouchedClientIp(headers) || forwarded || (req.ip as string) || 'unknown'}`;
   }
+}
+
+/**
+ * On Vercel the platform overwrites x-forwarded-for with the address of
+ * whoever called this function, which for every sign-in is the web app's
+ * server. So the web app names the browser's address itself, alongside a
+ * secret only it holds; without the secret the header is ignored, or anyone
+ * calling the API directly could pick a fresh bucket per attempt.
+ */
+function vouchedClientIp(headers: Record<string, string | undefined>): string | undefined {
+  const secret = process.env.WEB_PROXY_KEY;
+  const presented = headers['x-medlite-proxy-key'];
+  if (!secret || !presented) return undefined;
+
+  const expected = Buffer.from(secret);
+  const actual = Buffer.from(presented);
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return undefined;
+
+  return headers['x-medlite-client-ip']?.trim() || undefined;
 }

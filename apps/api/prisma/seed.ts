@@ -26,7 +26,11 @@ const MODULE_KEYS = [
   'audit',
 ];
 
-const DEMO_PASSWORD = 'MedLite2026!';
+/**
+ * The README publishes this password, which is fine locally. A deployment that
+ * is not a public demo seeds with its own (SEED_PASSWORD) instead.
+ */
+const DEMO_PASSWORD = process.env.SEED_PASSWORD || 'MedLite2026!';
 
 /** Sign-in address for a doctor, derived from their name. */
 const doctorEmail = (fullName: string, slug: string): string =>
@@ -685,7 +689,9 @@ async function main(): Promise<void> {
   await seedPermissions();
   console.log('Seeding providers...');
   for (const spec of SPECS) await seedProvider(spec);
-  console.log(`\nDemo password for every seeded user: ${DEMO_PASSWORD}\n`);
+  if (!process.env.SEED_PASSWORD) {
+    console.log(`\nDemo password for every seeded user: ${DEMO_PASSWORD}\n`);
+  }
   for (const spec of SPECS) {
     console.log(`  ${spec.name}`);
     console.log(`    admin@${spec.slug}.test`.padEnd(48) + 'administrator');
