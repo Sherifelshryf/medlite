@@ -36,6 +36,7 @@ in as each to see it.
 | Doctors | add and edit | read only | read only |
 | Reports | ✓ | ✓ | — |
 | Audit trail | ✓ | — | — |
+| Set staff passwords (Staff accounts page) | ✓ | — | — |
 
 ## Built
 

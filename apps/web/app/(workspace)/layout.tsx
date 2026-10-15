@@ -27,8 +27,10 @@ const NAV: {
     | 'inventory'
     | 'reports'
     | 'auditTrail'
+    | 'staffAccounts'
     | 'myAppointments';
-  moduleKey: string;
+  /** Absent for screens that are not a module a provider can switch off. */
+  moduleKey?: string;
   permission: string;
   icon: IconName;
 }[] = [
@@ -43,6 +45,7 @@ const NAV: {
   { href: '/inventory', key: 'inventory', moduleKey: 'inventory', permission: 'inventory:view', icon: 'box' },
   { href: '/reports', key: 'reports', moduleKey: 'reports', permission: 'report:view', icon: 'chart' },
   { href: '/audit', key: 'auditTrail', moduleKey: 'audit', permission: 'audit:view', icon: 'shield' },
+  { href: '/users', key: 'staffAccounts', permission: 'user:manage', icon: 'users' },
 ];
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
@@ -64,7 +67,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const visible = NAV.filter((item) => {
     // A personal clinic list only exists for a user who is actually a doctor.
     if (item.key === 'myAppointments' && !me.doctorId) return false;
-    return allowed.has(item.permission) && enabled.has(item.moduleKey);
+    return allowed.has(item.permission) && (!item.moduleKey || enabled.has(item.moduleKey));
   });
 
   const badges: Record<string, number | undefined> = {

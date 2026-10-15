@@ -115,6 +115,10 @@ On the doctor's **My appointments** page (`apps/web/app/(workspace)/my-clinic/`)
   (`BLOOD_TYPES` in the patient DTO, mirrored in `patient-intake.tsx`).
 - The Patients page and the reservations detail panel don't show diagnosis or
   vitals yet.
+- **Passwords:** only administrators set them, from the **Staff accounts**
+  page (`(workspace)/users/`, API `apps/api/src/users/`), for anyone on
+  their staff including themselves. There is no self-service change and no
+  reset-by-email; setting one ends that user's sessions.
 - There is no screen to edit doctor schedules. The README's "Not built" section
   is also stale: Packages and Reports are built, and
   `(workspace)/module-placeholder.tsx` is unused.
