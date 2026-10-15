@@ -15,10 +15,12 @@ data is stored.
 - Refresh tokens are 48 random bytes, stored only as a SHA-256 digest, and
   rotated on every use. Presenting a consumed token fails, so a captured token
   is single-use.
-- Password reset tokens are single-use, expire in one hour, stored hashed, and
-  completing a reset revokes every existing session for that user.
-- The reset-request endpoint returns the same response whether or not the
-  address is registered.
+- Only an administrator (`user:manage`) sets passwords, through
+  `POST /v1/users/:id/password`, for anyone on their own provider's staff,
+  themselves included. There is no self-service change and no emailed reset.
+  Setting a password revokes every existing session for that user. The
+  `password_reset_tokens` table is left over from the old reset flow and is
+  unused.
 
 ## Authorization
 
@@ -55,7 +57,6 @@ Per-IP, configurable via environment:
 | --- | --- |
 | Login | 5 / minute |
 | Refresh | 20 / minute |
-| Password reset | 3 / 5 minutes |
 | Everything else | 120 / minute |
 
 `trust proxy` is enabled so the real client IP is used behind Cloudflare/Nginx.
@@ -64,8 +65,9 @@ Per-IP, configurable via environment:
 
 `AuditService` records provider, actor, action, entity, IP, and user agent.
 Writes are best-effort: an audit failure is logged but never fails the action
-it describes. Currently covers login, password reset request/completion, and
-patient create/update; extend it as each module lands.
+it describes. Currently covers login, passwords set by an administrator
+(`user.password_set`, never the password itself), and patient create/update;
+extend it as each module lands.
 
 ## Stored documents
 

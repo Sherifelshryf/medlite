@@ -6,12 +6,7 @@ import { Public } from '../common/decorators/public.decorator';
 import type { AuthUser } from '../common/types/auth-user';
 import { throttleLimits } from '../common/throttle.config';
 import { AuthService, type RequestContext } from './auth.service';
-import {
-  LoginDto,
-  RefreshDto,
-  RequestPasswordResetDto,
-  ResetPasswordDto,
-} from './dto/auth.dto';
+import { LoginDto, RefreshDto } from './dto/auth.dto';
 
 const contextOf = (req: Request): RequestContext => ({
   ipAddress: req.ip ?? null,
@@ -49,31 +44,6 @@ export class AuthController {
   @HttpCode(204)
   async logoutAll(@CurrentUser() user: AuthUser): Promise<void> {
     await this.auth.logoutAll(user.userId);
-  }
-
-  /**
-   * Responds identically whether or not the address exists. In development the
-   * token is returned directly; in production it is only ever emailed.
-   */
-  @Public()
-  @Post('password-reset/request')
-  @HttpCode(202)
-  @Throttle({ default: { limit: throttleLimits.passwordReset(), ttl: 300_000 } })
-  async requestPasswordReset(@Body() dto: RequestPasswordResetDto, @Req() req: Request) {
-    const token = await this.auth.requestPasswordReset(dto.email, contextOf(req));
-    const body: { message: string; resetToken?: string } = {
-      message: 'If that address is registered, a reset link has been sent.',
-    };
-    if (process.env.NODE_ENV !== 'production' && token) body.resetToken = token;
-    return body;
-  }
-
-  @Public()
-  @Post('password-reset/confirm')
-  @HttpCode(204)
-  @Throttle({ default: { limit: throttleLimits.passwordReset(), ttl: 300_000 } })
-  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request): Promise<void> {
-    await this.auth.resetPassword(dto.token, dto.password, contextOf(req));
   }
 
   /**

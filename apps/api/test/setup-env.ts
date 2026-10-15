@@ -5,5 +5,4 @@ import 'dotenv/config';
 process.env.THROTTLE_AUTH_LIMIT = '1000';
 process.env.THROTTLE_DEFAULT_LIMIT = '10000';
 process.env.THROTTLE_REFRESH_LIMIT = '1000';
-process.env.THROTTLE_RESET_LIMIT = '1000';
 process.env.NODE_ENV = 'test';

@@ -16,20 +16,3 @@ export class RefreshDto {
   @IsNotEmpty()
   refreshToken!: string;
 }
-
-export class RequestPasswordResetDto {
-  @IsEmail()
-  @MaxLength(254)
-  email!: string;
-}
-
-export class ResetPasswordDto {
-  @IsString()
-  @IsNotEmpty()
-  token!: string;
-
-  @IsString()
-  @MinLength(12, { message: 'Password must be at least 12 characters' })
-  @MaxLength(128)
-  password!: string;
-}

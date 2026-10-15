@@ -12,6 +12,4 @@ export const throttleLimits = {
   login: () => num(process.env.THROTTLE_AUTH_LIMIT, 5),
   /** Token refreshes per minute per IP. */
   refresh: () => num(process.env.THROTTLE_REFRESH_LIMIT, 20),
-  /** Password-reset requests per five minutes per IP. */
-  passwordReset: () => num(process.env.THROTTLE_RESET_LIMIT, 3),
 };
