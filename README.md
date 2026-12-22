@@ -167,7 +167,3 @@ Not built yet:
 - [Security](docs/SECURITY.md): controls implemented, and what is not
 - [Status](docs/STATUS.md) and [Project log](docs/PROJECT-LOG.md): history
   from before the web app was built
-
-## License
-
-MIT, Sherif Mohamed Samir. See [LICENSE](LICENSE).
