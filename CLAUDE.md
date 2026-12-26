@@ -149,9 +149,11 @@ production**; other branches get previews behind Vercel's login.
   database/Blob vars; the web app has `API_INTERNAL_URL`, `WEB_PROXY_KEY` and
   `DEMO_MODE=false`. `WEB_PROXY_KEY` must match on both: it is how the API
   trusts the browser IP the web app forwards for rate limiting.
-- **Private, not a demo:** production was seeded on its first deploy by
-  `scripts/seed-if-empty.cjs`, with `SEED_PASSWORD` rather than the README
-  password. That script only seeds an empty database. Never run
+- **Sales demo, not in clinical use:** this is the demo shown to prospective
+  clinics. No clinic runs on it, so it must only ever hold made-up patients.
+  The login stays closed to the public: production was seeded on its first
+  deploy by `scripts/seed-if-empty.cjs`, with `SEED_PASSWORD` rather than the
+  README password. That script only seeds an empty database. Never run
   `prisma db seed` against production yourself: it deletes and recreates
   every appointment.
 - Cloud sessions can't reach Postgres on port 5432. Use the Supabase MCP
